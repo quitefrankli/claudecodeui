@@ -9,6 +9,7 @@ import type { InstallMode, ReleaseInfo } from '@/shared/types';
  * ignored: a fork build or a local pre-release of the same core is not older
  * than that release. Parsing the suffix into a part used to turn `11-coagent`
  * into NaN, read as 0, so every suffixed build looked out of date.
+ * The one suffix that does count is this fork's own `-fork.N`, between two such builds.
  * @returns positive if v1 > v2, negative if v1 < v2, 0 if equal
  */
 export const compareVersions = (v1: string, v2: string) => {
@@ -26,7 +27,9 @@ export const compareVersions = (v1: string, v2: string) => {
     const p2 = parts2[i] || 0;
     if (p1 !== p2) return p1 - p2;
   }
-  return 0;
+  const build1 = v1.match(/-fork\.(\d+)$/);
+  const build2 = v2.match(/-fork\.(\d+)$/);
+  return build1 && build2 ? Number(build1[1]) - Number(build2[1]) : 0;
 };
 
 

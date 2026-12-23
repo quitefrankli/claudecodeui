@@ -14,6 +14,11 @@ describe('compareVersions', () => {
     expect(compareVersions('1.37.10', '1.37.11-coagent.12')).toBeLessThan(0);
   });
 
+  it('orders the builds of this fork', () => {
+    expect(compareVersions('v1.37.14-fork.10', '1.37.14-fork.9')).toBeGreaterThan(0);
+    expect(compareVersions('1.37.14-fork.1', '1.37.14-fork.1')).toBe(0);
+  });
+
   it('compares plain versions numerically', () => {
     expect(compareVersions('1.10.0', '1.9.9')).toBeGreaterThan(0);
     expect(compareVersions('2.0', '2.0.0')).toBe(0);

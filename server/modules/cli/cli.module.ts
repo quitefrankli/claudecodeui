@@ -73,13 +73,19 @@ export function createCliApplication(): CliApplication {
       // Yield first so the default `start` command can begin loading the server
       // before this best-effort npm registry check runs.
       await new Promise<void>((resolve) => setImmediate(resolve));
-      return execSync(
-        'npm show @cloudcli-ai/cloudcli version',
-        { encoding: 'utf8' },
-      ).trim();
+      // This fork is published as GitHub releases, not on npm.
+      const response = await fetch(
+        'https://api.github.com/repos/quitefrankli/claudecodeui/releases/latest',
+        { signal: AbortSignal.timeout(10_000) },
+      );
+      const { tag_name: tag } = await response.json() as { tag_name?: string };
+      if (!response.ok || !tag) {
+        throw new Error('No release found.');
+      }
+      return tag.replace(/^v/, '');
     },
     updateGlobalPackage: () => {
-      execSync('npm update -g @cloudcli-ai/cloudcli', { stdio: 'inherit' });
+      execSync('npm install -g https://github.com/quitefrankli/claudecodeui/releases/latest/download/claudecodeui-fork.tgz', { stdio: 'inherit' });
     },
     startServer: async () => {
       // The server executable is an entrypoint rather than a feature module,

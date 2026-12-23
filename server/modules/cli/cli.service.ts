@@ -68,9 +68,10 @@ function parseCliArguments(argumentsList: string[]): ParsedCliArguments {
 }
 
 function isNewerVersion(candidateVersion: string, currentVersion: string): boolean {
-  const candidateParts = candidateVersion.split('.').map(Number);
-  const currentParts = currentVersion.split('.').map(Number);
-  for (let partIndex = 0; partIndex < 3; partIndex += 1) {
+  // `1.37.14-fork.2` counts its fork build as a fourth part.
+  const candidateParts = candidateVersion.split(/-fork\.|\./).map(Number);
+  const currentParts = currentVersion.split(/-fork\.|\./).map(Number);
+  for (let partIndex = 0; partIndex < 4; partIndex += 1) {
     if (candidateParts[partIndex] > currentParts[partIndex]) return true;
     if (candidateParts[partIndex] < currentParts[partIndex]) return false;
   }
@@ -175,10 +176,10 @@ Environment Variables:
                       Largest file the Files panel uploads, in MB (default: 200)
 
 Documentation:
-  ${dependencies.packageMetadata.homepage || 'https://github.com/siteboon/claudecodeui'}
+  ${dependencies.packageMetadata.homepage || 'https://github.com/quitefrankli/claudecodeui'}
 
 Report Issues:
-  ${dependencies.packageMetadata.bugsUrl || 'https://github.com/siteboon/claudecodeui/issues'}
+  ${dependencies.packageMetadata.bugsUrl || 'https://github.com/quitefrankli/claudecodeui/issues'}
 `);
 }
 
@@ -224,7 +225,7 @@ export function createCliService(dependencies: CliServiceDependencies): CliAppli
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       dependencies.output.error(`${terminalTextStyles.error('[ERROR]')} Update failed: ${message}`);
-      dependencies.output.log(`${terminalTextStyles.tip('[TIP]')} Try running manually: npm update -g @cloudcli-ai/cloudcli`);
+      dependencies.output.log(`${terminalTextStyles.tip('[TIP]')} Try running manually: npm install -g https://github.com/quitefrankli/claudecodeui/releases/latest/download/claudecodeui-fork.tgz`);
     }
   };
 

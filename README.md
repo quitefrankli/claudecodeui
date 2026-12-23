@@ -1,3 +1,48 @@
+> [!IMPORTANT]
+> **This is an unofficial, modified version of CloudCLI UI (https://github.com/siteboon/claudecodeui).**
+> It is not made, endorsed or supported by Siteboon. For the original, go to [siteboon/claudecodeui](https://github.com/siteboon/claudecodeui).
+> Please report problems with this version [here](https://github.com/quitefrankli/claudecodeui/issues), not upstream.
+
+## What this version changes
+
+Based on CloudCLI UI 1.37.14. For Claude sessions:
+
+- **Messages are read while work runs.** A message sent during a long command or subagent moves that work to the background and is read within seconds. A message sent while background work runs no longer stops it. ([siteboon#1961](https://github.com/siteboon/claudecodeui/pull/1961) by mayraost, plus a fix for messages sent in a command's first seconds)
+- **Enter steers.** During a turn, Enter sends into it. Queue is in the send menu.
+- **One Claude per session.** Chat and the Shell tab no longer open the same session twice ([siteboon#1437](https://github.com/siteboon/claudecodeui/pull/1437) by blackmammoth), and neither opens one that Claude has open in a terminal (Linux).
+- **Agent map.** A pill beside the token count shows running agents and background jobs, what they did and printed, and stops them. (data reader ported from [cloudcli-kit](https://github.com/liran-funaro/cloudcli-kit) by Liran Funaro, MIT)
+
+## Install on Linux
+
+Needs [Node.js 22+](https://nodejs.org/) and [Claude Code](https://claude.com/claude-code), logged in.
+
+```bash
+curl -fsSL https://github.com/quitefrankli/claudecodeui/releases/latest/download/install.sh | bash
+```
+
+This installs the `cloudcli` command, replacing the official package if you have it. Your chats, login and settings (`~/.cloudcli`, `~/.claude`) are kept. Then run `cloudcli` and open http://localhost:3001.
+
+To also run it as a service that starts by itself:
+
+```bash
+curl -fsSL https://github.com/quitefrankli/claudecodeui/releases/latest/download/install.sh | bash -s -- --service
+```
+
+| Option | |
+|---|---|
+| `--service` | set up and start a systemd user service |
+| `--port 3001` | the port the service listens on |
+| `--host 127.0.0.1` | the address the service listens on; `0.0.0.0` opens it to your network |
+
+Whoever can log in can run commands as you, so open it to a network only if you trust that network.
+
+**Update:** run the installer again, or `cloudcli update`.
+**Back to the official version:** `npm uninstall -g @quitefrankli/claudecodeui && npm install -g @cloudcli-ai/cloudcli`
+
+---
+
+*The original README follows. Its install instructions are for the official version.*
+
 <div align="center">
  <img src="public/logo.svg" alt="CloudCLI UI" width="64" height="64">
  <h1>CloudCLI (aka Claude Code UI)</h1>
