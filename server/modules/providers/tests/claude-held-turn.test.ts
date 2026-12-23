@@ -194,6 +194,26 @@ test('steering moves what the turn is waiting on to the background, after writin
   });
 });
 
+test('an unread steer keeps asking to free the turn, and stops once it is read', async () => {
+  await withSession(async ({ sessionId, processes, send }) => {
+    send('run a command');
+    await waitFor(() => processes[0]?.stdin.length === 1);
+    processes[0].emit(init());
+    await settle();
+
+    // The CLI answers a request made in a command's first seconds without
+    // backgrounding it, so one request is not enough.
+    assert.equal(await steerClaudeSDKSession(sessionId, 'status?', { messageId: STEER_ID }), true);
+    await waitFor(() => processes[0].backgrounded.length >= 2);
+
+    processes[0].emit(echo(processes[0].stdin[1]));
+    await settle();
+    const asked = processes[0].backgrounded.length;
+    await new Promise((resolve) => { setTimeout(resolve, 1_200); });
+    assert.equal(processes[0].backgrounded.length, asked);
+  });
+});
+
 test('a steer still counts when background tasks are unavailable', async () => {
   await withSession(async ({ sessionId, processes, send }) => {
     send('run a command');

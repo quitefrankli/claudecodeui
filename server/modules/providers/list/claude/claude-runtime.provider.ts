@@ -607,17 +607,32 @@ async function restorePermissionMode(instance: ClaudeQuery | null, mode: string)
   }
 }
 
+/** How often a running turn is asked again to free itself for an unread message. */
+const FREE_TURN_RETRY_MS = 1_000;
+
 /**
  * Moves the shell commands and subagents the running turn is waiting on to the
  * background, so a message just written to stdin is read now instead of when
  * they return. Deferred a tick so the SDK has written the message first.
+ *
+ * Repeated until the message is read: the CLI cannot background a command in
+ * its first seconds, yet answers the request as if it had, so a single request
+ * made that early would leave the message waiting for the whole command.
  */
-function freeTurnForInput(instance: ClaudeQuery | null) {
-  setImmediate(() => {
-    Promise.resolve(instance?.backgroundTasks?.()).catch((error) => {
-      console.warn('[Claude SDK] Could not move running work to the background:', error?.message || error);
-    });
-  });
+function freeTurnForInput(instance: ClaudeQuery | null, isUnread: () => boolean) {
+  const attempt = async () => {
+    if (!instance?.backgroundTasks || !isUnread()) {
+      return;
+    }
+    try {
+      await instance.backgroundTasks();
+    } catch (error) {
+      console.warn('[Claude SDK] Could not move running work to the background:', errorMessage(error));
+      return;
+    }
+    setTimeout(() => { void attempt(); }, FREE_TURN_RETRY_MS).unref?.();
+  };
+  setImmediate(() => { void attempt(); });
 }
 
 /**
@@ -1428,7 +1443,7 @@ async function queryClaudeSDK(
     steeredMessageIds.add(messageId);
     const pushed = pushPromptMessage({ ...steerMessage, priority: 'next', uuid: messageId });
     if (pushed) {
-      freeTurnForInput(queryInstance);
+      freeTurnForInput(queryInstance, () => pendingSteerIds.has(messageId));
     } else {
       pendingSteerIds.delete(messageId);
       steeredMessageIds.delete(messageId);
@@ -1544,7 +1559,7 @@ async function queryClaudeSDK(
     heldForBackgroundWork = false;
     turnCompleteSent = false;
     const done = new Promise<void>((resolve) => { finishAdoptedTurn = resolve; });
-    freeTurnForInput(queryInstance);
+    freeTurnForInput(queryInstance, () => pendingSteerIds.has(uuid));
     return { done };
   };
 
@@ -2119,6 +2134,8 @@ async function queryClaudeSDK(
       clearTimeout(steerFollowUpTimer);
       steerFollowUpTimer = null;
     }
+    // Nothing reads them any more; also ends the requests to free the turn.
+    pendingSteerIds.clear();
     releasePromptStream();
     finishAdoptedTurn();
   }
