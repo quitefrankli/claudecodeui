@@ -8,6 +8,7 @@ import type {
   SessionWithProvider,
   SettingsProject,
 } from '@/shared/types';
+import { compareByManualOrder, compareByRecency } from '@/modules/sidebar/utils/sessionOrder';
 
 // Presentation data the sidebar derives from a session before rendering its row.
 type SessionViewModel = {
@@ -98,9 +99,7 @@ export const getAllSessions = (project: Project): SessionWithProvider[] => {
   const sessions = (project.sessions || []).map((session) => ({
     ...session,
     __provider: getSessionProvider(session),
-  })).sort(
-    (a, b) => getSessionDate(b).getTime() - getSessionDate(a).getTime(),
-  );
+  })).sort(project.sessionMeta?.isManualOrder ? compareByManualOrder : compareByRecency);
 
   sortedSessionsByProject.set(project, sessions);
   return sessions;

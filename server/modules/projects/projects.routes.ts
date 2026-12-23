@@ -8,6 +8,7 @@ import { getProjectTaskMaster } from '@/modules/projects/services/projects-has-t
 import { AppError, asyncHandler, createApiSuccessResponse } from '@/shared/utils.js';
 import { getArchivedProjectsWithSessions, getProjectSessionsPage, getProjectsWithSessions } from '@/modules/projects/services/projects-with-sessions-fetch.service.js';
 import { deleteOrArchiveProject, restoreArchivedProject } from '@/modules/projects/services/project-delete.service.js';
+import { clearProjectSessionOrder, reorderProjectSessions } from '@/modules/projects/services/project-session-order.service.js';
 import { applyLegacyStarredProjectIds, toggleProjectStar } from '@/modules/projects/services/project-star.service.js';
 
 /**
@@ -179,6 +180,23 @@ router.post(
     const projectId = typeof req.params.projectId === 'string' ? req.params.projectId : '';
     const { isStarred } = toggleProjectStar(projectId);
     res.json({ success: true, isStarred });
+  }),
+);
+
+router.put(
+  '/:projectId/session-order',
+  asyncHandler(async (req, res) => {
+    const projectId = typeof req.params.projectId === 'string' ? req.params.projectId : '';
+    res.json(createApiSuccessResponse({ positions: reorderProjectSessions(projectId, req.body?.sessionIds) }));
+  }),
+);
+
+router.delete(
+  '/:projectId/session-order',
+  asyncHandler(async (req, res) => {
+    const projectId = typeof req.params.projectId === 'string' ? req.params.projectId : '';
+    clearProjectSessionOrder(projectId);
+    res.json(createApiSuccessResponse({ projectId }));
   }),
 );
 

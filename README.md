@@ -11,6 +11,7 @@ Based on CloudCLI UI 1.37.14. For Claude sessions:
 - **Enter steers.** During a turn, Enter sends into it. Queue is in the send menu.
 - **One Claude per session.** Chat and the Shell tab no longer open the same session twice ([siteboon#1437](https://github.com/siteboon/claudecodeui/pull/1437) by blackmammoth), and neither opens one that Claude has open in a terminal (Linux).
 - **Agent map.** A pill beside the token count shows running agents and background jobs, what they did and printed, and stops them. (data reader ported from [cloudcli-kit](https://github.com/liran-funaro/cloudcli-kit) by Liran Funaro, MIT)
+- **Manual session order.** Drag a project's sessions (hold first on a phone) and they stay put, whatever their activity. "Sort by recent" goes back.
 
 ## Install on Linux
 

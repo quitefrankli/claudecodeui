@@ -53,7 +53,7 @@ test('project pages expose app-id ancestry without advancing pagination or chang
 
     const [project] = await getProjectsWithSessions({ skipSynchronization: true, sessionsLimit: 1 });
     assert.deepEqual(project.sessions.map((session) => session.id), ['grandchild']);
-    assert.deepEqual(project.sessionMeta, { total: 3, hasMore: true });
+    assert.deepEqual(project.sessionMeta, { total: 3, hasMore: true, isManualOrder: false });
     assert.equal(project.sessions[0].forkedFromSessionId, 'child');
     assert.deepEqual(project.sessions[0].forkAncestors.map((ancestor) => ancestor.id).sort(), ['child', 'parent']);
     assert.equal(project.sessions[0].forkAncestors.find((ancestor) => ancestor.id === 'child')?.forkedFromSessionId, 'parent');

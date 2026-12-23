@@ -107,6 +107,8 @@ export type ProjectSession = {
   updated_at?: string;
   lastActivity?: string;
   messageCount?: number;
+  /** Place in the project's manual order; null for sessions created since it was last reordered. */
+  sortPosition?: number | null;
   /** Canonical app id of the fork source; absent/null for unrelated sessions. */
   forkedFromSessionId?: string | null;
   /** Ancestor context for Projects only; excluded from pagination and the Conversations feed. */
@@ -123,6 +125,8 @@ export type ProjectSession = {
 type ProjectSessionMeta = {
   total?: number;
   hasMore?: boolean;
+  /** The sessions are in an order set by hand instead of most recent first. */
+  isManualOrder?: boolean;
   [key: string]: unknown;
 };
 
@@ -1718,6 +1722,8 @@ export type SidebarProjectListProps = SessionRowActions & {
   mcpServerStatus: MCPServerStatus;
   getProjectSessions: (project: Project) => SessionWithProvider[];
   onLoadMoreSessions: (projectId: string) => void;
+  /** Saves a dragged session order; null returns the project to most recent first. */
+  onReorderSessions?: (projectId: string, sessionIds: string[] | null) => void;
   loadingMoreProjects: Set<string>;
   isProjectStarred: (projectId: string) => boolean;
   onToggleProject: (projectId: string) => void;
@@ -1787,7 +1793,7 @@ export type RecentConversationListItem = Pick<
 >;
 
 /** Pin summaries include canonical ancestry so Projects can attach forks outside the loaded page. */
-export type PinnedConversationListItem = RecentConversationListItem & Pick<ProjectSession, 'forkedFromSessionId' | 'forkAncestors'>;
+export type PinnedConversationListItem = RecentConversationListItem & Pick<ProjectSession, 'forkedFromSessionId' | 'forkAncestors' | 'createdAt' | 'sortPosition'>;
 
 /**
  * The rename the sidebar currently has open, if any.

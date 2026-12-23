@@ -13,6 +13,8 @@ type SessionSummary = {
   summary: string;
   messageCount: number;
   lastActivity: string;
+  createdAt?: string;
+  sortPosition: number | null;
   forkedFromSessionId: string | null;
   forkAncestors: SessionForkAncestor[];
 };
@@ -24,6 +26,7 @@ type SessionRepositoryRow = {
   updated_at?: string | null;
   created_at?: string | null;
   forked_from_session_id?: string | null;
+  sort_position?: number | null;
 };
 
 export type ProjectListItem = {
@@ -36,6 +39,8 @@ export type ProjectListItem = {
   sessionMeta: {
     hasMore: boolean;
     total: number;
+    /** The sessions are in an order set by hand instead of most recent first. */
+    isManualOrder: boolean;
   };
 };
 
@@ -65,6 +70,7 @@ type ProjectSessionsPageResult = {
   sessions: SessionSummary[];
   total: number;
   hasMore: boolean;
+  isManualOrder: boolean;
 };
 
 export type ProjectSessionsPageApiView = {
@@ -73,6 +79,8 @@ export type ProjectSessionsPageApiView = {
   sessionMeta: {
     hasMore: boolean;
     total: number;
+    /** The sessions are in an order set by hand instead of most recent first. */
+    isManualOrder: boolean;
   };
 };
 
@@ -127,6 +135,8 @@ function mapSessionRowToSummary(row: SessionRepositoryRow): SessionSummary {
     summary: row.custom_name || '',
     messageCount: 0,
     lastActivity: row.updated_at ?? row.created_at ?? new Date().toISOString(),
+    createdAt: row.created_at ?? undefined,
+    sortPosition: row.sort_position ?? null,
     forkedFromSessionId: row.forked_from_session_id ?? null,
     forkAncestors: row.forked_from_session_id ? sessionsDb.getForkAncestors(row.session_id) : [],
   };
@@ -139,6 +149,7 @@ function readProjectSessionsIncludingArchived(projectPath: string): ProjectSessi
     sessions: rows.map(mapSessionRowToSummary),
     total: rows.length,
     hasMore: false,
+    isManualOrder: false,
   };
 }
 
@@ -161,6 +172,7 @@ function readProjectSessionsPageByPath(
     sessions: rows.map(mapSessionRowToSummary),
     total,
     hasMore: pagination.offset + rows.length < total,
+    isManualOrder: sessionsDb.hasManualOrder(projectPath),
   };
 }
 
@@ -232,6 +244,7 @@ export async function getProjectsWithSessions(
       sessionMeta: {
         hasMore: sessionsPage.hasMore,
         total: sessionsPage.total,
+        isManualOrder: sessionsPage.isManualOrder,
       },
     });
   }
@@ -285,6 +298,7 @@ export async function getArchivedProjectsWithSessions(
       sessionMeta: {
         hasMore: sessionsPage.hasMore,
         total: sessionsPage.total,
+        isManualOrder: sessionsPage.isManualOrder,
       },
     });
   }
@@ -314,6 +328,7 @@ export async function getProjectSessionsPage(
     sessionMeta: {
       hasMore: sessionsPage.hasMore,
       total: sessionsPage.total,
+      isManualOrder: sessionsPage.isManualOrder,
     },
   };
 }

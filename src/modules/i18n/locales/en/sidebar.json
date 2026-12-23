@@ -40,6 +40,7 @@
     "loading": "Loading...",
     "showMore": "Show more sessions",
     "select": "Select",
+    "sortByRecent": "Sort by recent",
     "selectAll": "Select all",
     "selectAllLoaded": "Select all loaded",
     "clearSelection": "Clear",

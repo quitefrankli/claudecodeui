@@ -77,6 +77,8 @@ type RecentSessionListItem = Pick<
 >;
 
 type PinnedSessionListItem = RecentSessionListItem & {
+  createdAt: string | null;
+  sortPosition: number | null;
   forkedFromSessionId: string | null;
   forkAncestors: ReturnType<typeof sessionsDb.getForkAncestors>;
 };
@@ -448,17 +450,18 @@ export const sessionsService = {
   /** The sidebar's Projects and Conversations views use the same per-user pin list. */
   listPinnedSessions(userId: number): PinnedSessionListItem[] {
     return sessionPinsDb.list(userId).map((session) => {
-      const timestamp = session.last_activity;
-      const normalizedTimestamp = timestamp && /^\d{4}-\d{2}-\d{2} \d{2}:/.test(timestamp)
-        ? `${timestamp.replace(' ', 'T')}Z`
-        : timestamp;
+      const toIsoTimestamp = (timestamp: string | null) => (
+        timestamp && /^\d{4}-\d{2}-\d{2} \d{2}:/.test(timestamp) ? `${timestamp.replace(' ', 'T')}Z` : timestamp
+      );
       return {
         sessionId: session.session_id,
         provider: session.provider,
         projectId: session.project_id,
         projectDisplayName: resolveProjectDisplayName(session.project_path, session.custom_project_name),
         sessionTitle: session.custom_name?.trim() || session.session_id,
-        lastActivity: normalizedTimestamp,
+        lastActivity: toIsoTimestamp(session.last_activity),
+        createdAt: toIsoTimestamp(session.created_at),
+        sortPosition: session.sort_position,
         forkedFromSessionId: session.forked_from_session_id,
         forkAncestors: session.forked_from_session_id ? sessionsDb.getForkAncestors(session.session_id) : [],
       };

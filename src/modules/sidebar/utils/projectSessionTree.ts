@@ -1,4 +1,5 @@
 import type { SessionWithProvider } from '@/shared/types';
+import { compareByManualOrder } from '@/modules/sidebar/utils/sessionOrder';
 
 type TreeNode = {
   session: SessionWithProvider;
@@ -15,16 +16,20 @@ type TreeNode = {
  * position, and parents always precede children. Ancestor hints fill page gaps,
  * while actual page rows take precedence over their older context snapshots.
  * A pin lifts its entire family; only root ordering changes, never ancestry.
+ * In a manual order every session keeps its own place, so neither a fork nor
+ * the time of a pin moves a family; pinned families still come first.
  */
-export function buildProjectSessionTree(sessions: SessionWithProvider[], projectId: string, pinnedIds: readonly string[] = []) {
+export function buildProjectSessionTree(sessions: SessionWithProvider[], projectId: string, pinnedIds: readonly string[] = [], isManualOrder = false) {
   const pinRanks = new Map(pinnedIds.map((id, rank) => [id, rank]));
   const nodes = new Map<string, TreeNode>();
-  sessions.forEach((session, rank) => {
+  const ranked = isManualOrder ? [...sessions].sort(compareByManualOrder) : sessions;
+  ranked.forEach((session, rank) => {
     if (!nodes.has(session.id)) {
       nodes.set(session.id, { session, parentId: null, children: [], rank, pinRank: pinRanks.get(session.id) ?? Infinity });
     }
   });
 
+  const hintedIds = new Set<string>();
   const hints = new Map<string, NonNullable<SessionWithProvider['forkAncestors']>[number]>();
   // Newest sessions arrive first; keep their current ancestor snapshots when
   // older siblings still carry an earlier title or activity timestamp.
@@ -51,6 +56,7 @@ export function buildProjectSessionTree(sessions: SessionWithProvider[], project
       } : null;
       if (!parent || parent.__provider !== session.__provider) break;
       nodes.set(parentId, { session: parent, parentId: null, children: [], rank: Infinity, pinRank: pinRanks.get(parentId) ?? Infinity });
+      hintedIds.add(parentId);
       child = parent;
     }
   }
@@ -97,21 +103,28 @@ export function buildProjectSessionTree(sessions: SessionWithProvider[], project
     const node = traversal[index];
     if (node.parentId) {
       const parent = nodes.get(node.parentId)!;
-      parent.rank = Math.min(parent.rank, node.rank);
+      // An ancestor known only from a hint has no rank; it takes its child's.
+      if (!isManualOrder || hintedIds.has(parent.session.id)) {
+        parent.rank = Math.min(parent.rank, node.rank);
+      }
       parent.pinRank = Math.min(parent.pinRank, node.pinRank);
     }
     node.children.sort((a, b) => a.rank - b.rank);
   }
   roots.sort((a, b) => {
+    if (isManualOrder) {
+      const pinnedFirst = Number(b.pinRank !== Infinity) - Number(a.pinRank !== Infinity);
+      return pinnedFirst || a.rank - b.rank;
+    }
     if (a.pinRank !== b.pinRank) return a.pinRank - b.pinRank;
     return a.rank - b.rank;
   });
 
-  const rows: { session: SessionWithProvider; parentId: string | null; depth: number; hasChildren: boolean; isLastSibling: boolean }[] = [];
+  const rows: { session: SessionWithProvider; parentId: string | null; depth: number; hasChildren: boolean; isLastSibling: boolean; isPinned: boolean }[] = [];
   const stack = roots.map((node, index) => ({ node, depth: 0, isLastSibling: index === roots.length - 1 })).reverse();
   while (stack.length) {
     const { node, depth, isLastSibling } = stack.pop()!;
-    rows.push({ session: node.session, parentId: node.parentId, depth, hasChildren: node.children.length > 0, isLastSibling });
+    rows.push({ session: node.session, parentId: node.parentId, depth, hasChildren: node.children.length > 0, isLastSibling, isPinned: depth === 0 && node.pinRank !== Infinity });
     for (let index = node.children.length - 1; index >= 0; index -= 1) {
       stack.push({ node: node.children[index], depth: depth + 1, isLastSibling: index === node.children.length - 1 });
     }

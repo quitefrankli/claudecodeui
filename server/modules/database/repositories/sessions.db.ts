@@ -20,6 +20,8 @@ type SessionRow = {
   permission_mode: string | null;
   /** The app session this one was branched from; NULL unless it is a fork. */
   forked_from_session_id: string | null;
+  /** Place in the project's manual order; NULL when it has none. */
+  sort_position: number | null;
   isArchived: number;
   created_at: string;
   updated_at: string;
@@ -43,7 +45,12 @@ function preservePinsOnReplacement(sourceId: string, targetId: string, replace: 
 }
 
 const SESSION_ROW_COLUMNS =
-  'session_id, provider, provider_session_id, project_path, jsonl_path, custom_name, name_is_provisional, model, effort, permission_mode, forked_from_session_id, isArchived, created_at, updated_at';
+  'session_id, provider, provider_session_id, project_path, jsonl_path, custom_name, name_is_provisional, model, effort, permission_mode, forked_from_session_id, sort_position, isArchived, created_at, updated_at';
+
+const RECENT_FIRST_ORDER = 'datetime(COALESCE(updated_at, created_at)) DESC, session_id DESC';
+// Sessions created since the project was last reordered come first, newest at
+// the top, and stay put when older ones become active.
+const MANUAL_ORDER = 'sort_position IS NOT NULL, sort_position ASC, datetime(created_at) DESC, session_id DESC';
 
 const SQLITE_UTC_TIMESTAMP_REGEX = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 
@@ -857,12 +864,61 @@ export const sessionsDb = {
          FROM sessions
          WHERE project_path = ?
            AND isArchived = 0
-         ORDER BY datetime(COALESCE(updated_at, created_at)) DESC, session_id DESC
+         ORDER BY ${sessionsDb.hasManualOrder(normalizedProjectPath) ? MANUAL_ORDER : RECENT_FIRST_ORDER}
          LIMIT ? OFFSET ?`
       )
       .all(normalizedProjectPath, limit, offset) as SessionRow[];
 
     return normalizeSessionRows(rows);
+  },
+
+  /** Whether somebody has reordered this project's sessions by hand. */
+  hasManualOrder(projectPath: string): boolean {
+    return getConnection()
+      .prepare('SELECT 1 FROM sessions WHERE project_path = ? AND sort_position IS NOT NULL LIMIT 1')
+      .get(normalizeProjectPath(projectPath)) !== undefined;
+  },
+
+  /**
+   * Puts the given sessions of a project in the given order and returns the
+   * resulting position of every session in the project.
+   *
+   * The caller only knows the sessions it has loaded, so those trade places
+   * among themselves and every other session keeps the place it had. Archived
+   * sessions are placed too, so restoring one brings it back where it was.
+   */
+  reorderSessions(projectPath: string, sessionIds: string[]): Record<string, number> {
+    const db = getConnection();
+    const normalizedProjectPath = normalizeProjectPath(projectPath);
+
+    return db.transaction(() => {
+      const current = (db
+        .prepare(
+          `SELECT session_id FROM sessions
+           WHERE project_path = ?
+           ORDER BY ${sessionsDb.hasManualOrder(normalizedProjectPath) ? MANUAL_ORDER : RECENT_FIRST_ORDER}`
+        )
+        .all(normalizedProjectPath) as Array<{ session_id: string }>).map((row) => row.session_id);
+      const known = new Set(current);
+      const requested = [...new Set(sessionIds)].filter((sessionId) => known.has(sessionId));
+      const moved = new Set(requested);
+      const update = db.prepare('UPDATE sessions SET sort_position = ? WHERE session_id = ?');
+      const positions: Record<string, number> = {};
+      let next = 0;
+      current.forEach((sessionId, position) => {
+        const placed = moved.has(sessionId) ? requested[next++] : sessionId;
+        update.run(position, placed);
+        positions[placed] = position;
+      });
+      return positions;
+    })();
+  },
+
+  /** Returns a project to the most-recent-first order. */
+  clearManualOrder(projectPath: string): void {
+    getConnection()
+      .prepare('UPDATE sessions SET sort_position = NULL WHERE project_path = ?')
+      .run(normalizeProjectPath(projectPath));
   },
 
   countSessionsByProjectPath(projectPath: string): number {

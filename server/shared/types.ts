@@ -502,6 +502,9 @@ export type SessionUpsertedEvent = {
     summary: string;
     messageCount: number;
     lastActivity: string;
+    createdAt?: string;
+    /** Place in the project's manual session order; null when it has none. */
+    sortPosition?: number | null;
     /** App-facing parent id; null for a session without a recorded fork source. */
     forkedFromSessionId?: string | null;
     /** Active ancestors outside the current page, for the Projects tree only. */
@@ -544,6 +547,9 @@ export type SessionPinRecord = {
   custom_project_name: string | null;
   custom_name: string | null;
   last_activity: string | null;
+  /** Place in the project's manual session order, if it has one. */
+  sort_position: number | null;
+  created_at: string | null;
 };
 
 // ---------------------------

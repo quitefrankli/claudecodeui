@@ -25,6 +25,7 @@ export default function SidebarProjectList({
   mcpServerStatus,
   getProjectSessions,
   onLoadMoreSessions,
+  onReorderSessions,
   loadingMoreProjects,
   activeSessions,
   backgroundSessionIds,
@@ -127,6 +128,7 @@ export default function SidebarProjectList({
                 onDeleteSession={onDeleteSession}
                 onForkSession={onForkSession}
                 onLoadMoreSessions={onLoadMoreSessions}
+                onReorderSessions={onReorderSessions}
                 activeSessions={activeSessions}
                 backgroundSessionIds={backgroundSessionIds}
                 attentionSessionIds={attentionSessionIds}

@@ -443,6 +443,17 @@ const addForkedFromSessionIdColumn = (db: Database): void => {
 };
 
 /**
+ * Adds the `sort_position` column that holds a project's manual session order.
+ *
+ * Existing rows stay NULL, so a project keeps its most-recent-first order
+ * until somebody drags one of its sessions.
+ */
+const addSessionSortPositionColumn = (db: Database): void => {
+  const columnNames = getTableInfo(db, 'sessions').map((column) => column.name);
+  addColumnToTableIfNotExists(db, 'sessions', columnNames, 'sort_position', 'INTEGER');
+};
+
+/**
  * Adds the `model` column that records which model each session runs with.
  *
  * Left NULL for pre-existing rows on purpose: the model resolver falls back to
@@ -575,6 +586,7 @@ export const runMigrations = (db: Database) => {
     addSessionPermissionModeColumn(db);
     addSessionNameIsProvisionalColumn(db);
     addForkedFromSessionIdColumn(db);
+    addSessionSortPositionColumn(db);
     // Create after legacy session-table repairs so the foreign key names the canonical app id.
     db.exec(SESSION_PINS_TABLE_SCHEMA_SQL);
     ensureProjectsForSessionPaths(db);

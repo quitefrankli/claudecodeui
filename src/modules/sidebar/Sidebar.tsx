@@ -24,6 +24,7 @@ type SidebarProps = {
   onNewSession: (project: Project) => void;
   onSessionDelete?: (sessionId: string) => void;
   onLoadMoreSessions?: (projectId: string) => Promise<void> | void;
+  onReorderSessions?: (projectId: string, sessionIds: string[] | null) => void;
   // `projectId` is the DB identifier; the sidebar hands it back to the parent
   // when the delete flow completes.
   onProjectDelete?: (projectId: string) => void;
@@ -53,6 +54,7 @@ function Sidebar({
   onNewSession,
   onSessionDelete,
   onLoadMoreSessions,
+  onReorderSessions,
   onProjectDelete,
   isLoading,
   loadingProgress,
@@ -228,6 +230,7 @@ function Sidebar({
     onDeleteSession: showDeleteSessionConfirmation,
     onForkSession: forkSession,
     onLoadMoreSessions: loadMoreSessionsForProject,
+    onReorderSessions,
     onNewSession,
     onStartEditingSession: startEditingSession,
     onCancelEditingSession: cancelRename,

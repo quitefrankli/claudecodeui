@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
-import { CheckSquare, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { DndContext, DragOverlay } from '@dnd-kit/core';
+import { ArrowDownWideNarrow, CheckSquare, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
 import { Button } from '@/shared/ui';
 import { cn } from '@/shared/utils';
 import type { LLMProvider, Project, ProjectSession, SessionWithProvider, SidebarSessionSelection } from '@/shared/types';
+import DraggableSessionRow from '@/modules/sidebar/DraggableSessionRow';
 import SidebarSessionItem from '@/modules/sidebar/SidebarSessionItem';
 import { useCompactSidebar } from '@/modules/sidebar/hooks/useCompactSidebar';
+import { useSessionDrag } from '@/modules/sidebar/hooks/useSessionDrag';
 import { useSessionPins } from '@/modules/sidebar/hooks/useSessionPins';
 import { buildProjectSessionTree } from '@/modules/sidebar/utils/projectSessionTree';
 
@@ -39,6 +43,7 @@ type SidebarProjectSessionsProps = {
   onDeleteSession: (sessionId: string, sessionTitle: string) => void;
   onForkSession?: (session: SessionWithProvider) => void;
   onLoadMoreSessions: (projectId: string) => void;
+  onReorderSessions?: (projectId: string, sessionIds: string[] | null) => void;
   onNewSession: (project: Project) => void;
   /** The sessions ticked here, or null when this project's list is not in selection mode. */
   selectedSessionIds: ReadonlySet<string> | null;
@@ -93,6 +98,7 @@ export default function SidebarProjectSessions({
   onDeleteSession,
   onForkSession,
   onLoadMoreSessions,
+  onReorderSessions,
   onNewSession,
   selectedSessionIds,
   onSetSessionSelection,
@@ -103,6 +109,7 @@ export default function SidebarProjectSessions({
 }: SidebarProjectSessionsProps) {
   const isCompact = useCompactSidebar();
   const pins = useSessionPins();
+  const isManualOrder = Boolean(project.sessionMeta?.isManualOrder);
   const treeRows = useMemo(() => {
     const projectPins = pins?.sessions.filter((pin) => pin.projectId === project.projectId) ?? [];
     const loadedIds = new Set(sessions.map((session) => session.id));
@@ -115,9 +122,10 @@ export default function SidebarProjectSessions({
       ...ancestors.get(pin.sessionId),
       id: pin.sessionId, summary: pin.sessionTitle, __provider: pin.provider,
       __projectId: project.projectId, lastActivity: pin.lastActivity ?? undefined,
+      createdAt: pin.createdAt ?? undefined, sortPosition: pin.sortPosition,
     }));
-    return buildProjectSessionTree([...sessions, ...offPagePins], project.projectId, projectPins.map((pin) => pin.sessionId));
-  }, [sessions, project.projectId, pins?.sessions, includeOffPagePins]);
+    return buildProjectSessionTree([...sessions, ...offPagePins], project.projectId, projectPins.map((pin) => pin.sessionId), isManualOrder);
+  }, [sessions, project.projectId, isManualOrder, pins?.sessions, includeOffPagePins]);
   const selectedSessionId = selectedSession?.id ?? null;
   const targetAncestors = useMemo(() => {
     const parents = new Map(treeRows.map((row) => [row.session.id, row.parentId]));
@@ -168,6 +176,8 @@ export default function SidebarProjectSessions({
     }
     return visible;
   }, [treeRows, collapsedForks]);
+  const isDragEnabled = Boolean(onReorderSessions) && selectedSessionIds === null && sessionRenameId === null;
+  const drag = useSessionDrag(treeRows, visibleRows, (sessionIds) => onReorderSessions?.(project.projectId, sessionIds));
   if (!isExpanded) {
     return null;
   }
@@ -266,7 +276,18 @@ export default function SidebarProjectSessions({
               </Button>
             </>
           ) : (
-            <div className="flex justify-end">
+            <div className="flex flex-wrap justify-end">
+              {isManualOrder && onReorderSessions && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="mr-auto h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
+                  onClick={() => onReorderSessions(project.projectId, null)}
+                >
+                  <ArrowDownWideNarrow className="h-3 w-3" />
+                  {t('sessions.sortByRecent', 'Sort by recent')}
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="sm"
@@ -293,11 +314,16 @@ export default function SidebarProjectSessions({
         </div>
       ) : (
         <>
+          <DndContext {...drag.contextProps}>
           <div data-testid="project-session-tree">
             {/* Put spacing inside each row so the fork rails reach the next row. */}
             {visibleRows.map(({ session, parentId, depth, hasChildren, isLastSibling, continuationDepths }) => (
-              <div
+              <DraggableSessionRow
                 key={session.id}
+                sessionId={session.id}
+                isDragEnabled={isDragEnabled}
+                isDragging={drag.draggedIds.has(session.id)}
+                dropEdge={drag.dropLine?.sessionId === session.id ? drag.dropLine.edge : null}
                 data-session-id={session.id}
                 data-parent-session-id={parentId ?? undefined}
                 data-fork-depth={depth}
@@ -380,9 +406,20 @@ export default function SidebarProjectSessions({
                     t={t}
                   />
                 </div>
-              </div>
+              </DraggableSessionRow>
             ))}
           </div>
+          {createPortal(
+            <DragOverlay dropAnimation={null}>
+              {drag.activeSession && (
+                <div className="truncate rounded-md border border-primary/40 bg-card p-2 text-sm text-foreground opacity-90 shadow-lg">
+                  {drag.activeSession.summary || drag.activeSession.name || t('projects.newSession')}
+                </div>
+              )}
+            </DragOverlay>,
+            document.body,
+          )}
+          </DndContext>
 
           {hasMoreSessions && (
             <Button

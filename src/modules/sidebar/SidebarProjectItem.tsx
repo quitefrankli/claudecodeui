@@ -43,6 +43,7 @@ type SidebarProjectItemProps = {
   onDeleteSession: (sessionId: string, sessionTitle: string) => void;
   onForkSession?: (session: SessionWithProvider) => void;
   onLoadMoreSessions: (projectId: string) => void;
+  onReorderSessions?: (projectId: string, sessionIds: string[] | null) => void;
   activeSessions: ReadonlySet<string>;
   backgroundSessionIds: ReadonlySet<string>;
   attentionSessionIds: ReadonlySet<string>;
@@ -96,6 +97,7 @@ function SidebarProjectItem({
   onDeleteSession,
   onForkSession,
   onLoadMoreSessions,
+  onReorderSessions,
   activeSessions,
   backgroundSessionIds,
   attentionSessionIds,
@@ -468,6 +470,7 @@ function SidebarProjectItem({
         onDeleteSession={onDeleteSession}
         onForkSession={onForkSession}
         onLoadMoreSessions={onLoadMoreSessions}
+        onReorderSessions={onReorderSessions}
         onNewSession={onNewSession}
         selectedSessionIds={selectedSessionIds}
         onSetSessionSelection={onSetSessionSelection}

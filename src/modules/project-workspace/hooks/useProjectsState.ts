@@ -378,6 +378,16 @@ const renameSessionInProject = (project: Project, sessionIdToRename: string, sum
   return changed ? { ...project, sessions: nextSessions } : project;
 };
 
+// Writes a manual session order onto a project; null returns it to recency.
+const setSessionOrderInProject = (project: Project, positions: Record<string, number> | null): Project => ({
+  ...project,
+  sessions: (project.sessions ?? []).map((session) => ({
+    ...session,
+    sortPosition: positions ? positions[session.id] ?? session.sortPosition ?? null : null,
+  })),
+  sessionMeta: { ...project.sessionMeta, isManualOrder: positions !== null },
+});
+
 const VALID_TABS: Set<string> = new Set(['chat', 'files', 'shell', 'git', 'tasks', 'browser']);
 
 const isValidTab = (tab: string): tab is AppTab => {
@@ -1219,6 +1229,46 @@ export function useProjectsState({
     return true;
   }, []);
 
+  /** Applies a dragged session order at once, then saves it; a refused save restores the server's order. */
+  const reorderProjectSessions = useCallback(async (projectId: string, sessionIds: string[] | null) => {
+    const applyPositions = (positions: Record<string, number> | null) => setProjects((previousProjects) => (
+      previousProjects.map((project) => (
+        project.projectId === projectId ? setSessionOrderInProject(project, positions) : project
+      ))
+    ));
+
+    if (sessionIds) {
+      const positions = Object.fromEntries(sessionIds.map((id, position) => [id, position]));
+      setProjects((previousProjects) => previousProjects.map((project) => (
+        // A filtered list does not say where the hidden sessions go; the
+        // server's answer does, so wait for it.
+        project.projectId === projectId && project.sessions?.every((session) => session.id in positions)
+          ? setSessionOrderInProject(project, positions)
+          : project
+      )));
+    } else {
+      applyPositions(null);
+    }
+
+    try {
+      const response = sessionIds
+        ? await api.reorderProjectSessions(projectId, sessionIds)
+        : await api.resetProjectSessionOrder(projectId);
+      if (!response.ok) {
+        throw new Error(`Session order request failed: ${response.status}`);
+      }
+      if (sessionIds) {
+        const payload = (await response.json()) as { data: { positions: Record<string, number> } };
+        applyPositions(payload.data.positions);
+        return;
+      }
+    } catch (error) {
+      console.error('[Workspace] Failed to save session order:', error);
+    }
+    // Recency may bring in sessions the manual order kept off the first page.
+    await refreshProjectsSilently();
+  }, [refreshProjectsSilently]);
+
   const loadMoreProjectSessions = useCallback(async (projectId: string) => {
     const project = projects.find((candidate) => candidate.projectId === projectId);
     if (!project) {
@@ -1289,6 +1339,7 @@ export function useProjectsState({
       onNewSession: handleNewSession,
       onSessionDelete: handleSessionDelete,
       onLoadMoreSessions: loadMoreProjectSessions,
+      onReorderSessions: reorderProjectSessions,
       onProjectDelete: handleProjectDelete,
       isLoading: isLoadingProjects,
       loadingProgress,
@@ -1306,6 +1357,7 @@ export function useProjectsState({
       handleProjectSelect,
       handleSessionDelete,
       loadMoreProjectSessions,
+      reorderProjectSessions,
       handleSessionSelect,
       handleSidebarRefresh,
       isLoadingProjects,

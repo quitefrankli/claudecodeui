@@ -230,6 +230,10 @@ export const api = {
       `/api/projects/${encodeURIComponent(projectId)}/sessions${query({ limit, offset })}`,
       options,
     ),
+  reorderProjectSessions: (projectId: string, sessionIds: string[]) =>
+    put(`/api/projects/${encodeURIComponent(projectId)}/session-order`, { sessionIds }),
+  resetProjectSessionOrder: (projectId: string) =>
+    del(`/api/projects/${encodeURIComponent(projectId)}/session-order`),
   projectTaskmaster: (projectId: string) =>
     get(`/api/projects/${encodeURIComponent(projectId)}/taskmaster`),
   renameProject: (projectId: string, displayName: string) =>

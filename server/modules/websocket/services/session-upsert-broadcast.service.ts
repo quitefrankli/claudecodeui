@@ -49,6 +49,8 @@ async function buildSessionUpsertedEvent(
       summary: row.custom_name || '',
       messageCount: 0,
       lastActivity: row.updated_at ?? row.created_at ?? new Date().toISOString(),
+      createdAt: row.created_at,
+      sortPosition: row.sort_position,
       forkedFromSessionId: row.forked_from_session_id ?? null,
       forkAncestors: row.forked_from_session_id ? sessionsDb.getForkAncestors(row.session_id) : [],
     },
