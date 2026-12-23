@@ -7,6 +7,7 @@ import type { WebSocket } from 'ws';
 import { sessionsDb } from '@/modules/database/index.js';
 import { notifyRunFailed } from '@/modules/notifications/index.js';
 import {
+  findExternalClaudeCli,
   MAX_CONCURRENT_SIDE_QUESTIONS_PER_SESSION,
   providerCapabilitiesService,
   providerModelsService,
@@ -32,6 +33,16 @@ import type {
   SideQuestionRuntime,
 } from '@/shared/types.js';
 import { createNormalizedMessage, parseIncomingJsonObject, SIDE_QUESTION_ID_PATTERN } from '@/shared/utils.js';
+
+/** Why a turn cannot start while a Claude CLI outside CloudCLI has the session open, or null. */
+function describeTerminalHold(session: NonNullable<ReturnType<typeof sessionsDb.getSessionById>>): string | null {
+  const pid = session.provider === 'claude' && session.provider_session_id
+    ? findExternalClaudeCli(session.provider_session_id)
+    : null;
+  return pid === null
+    ? null
+    : `This session is open in Claude in a terminal (pid ${pid}). Continue there, or exit it (/exit) and send again, so two CLIs don't write the same session.`;
+}
 
 /**
  * Trust boundary for client-supplied image attachments: chat.send options come
@@ -292,8 +303,18 @@ async function dispatchRun(
   dependencies: ChatWebSocketDependencies,
   extraRuntimeOptions: AnyRecord = {},
   beforeRun?: (run: NonNullable<ReturnType<typeof chatRunRegistry.startRun>>) => void | Promise<void>,
-): Promise<{ started: boolean; error: string | null }> {
+): Promise<{ started: boolean; error: string | null; openInTerminal?: boolean }> {
   const provider = session.provider as LLMProvider;
+
+  // A CLI in a terminal of the user's own would be a second writer on the same
+  // transcript and working tree.
+  const terminalHold = describeTerminalHold(session);
+  if (terminalHold) {
+    if (ws) {
+      sendProtocolError(ws, 'SESSION_OPEN_IN_TERMINAL', terminalHold, sessionId);
+    }
+    return { started: false, error: terminalHold, openInTerminal: true };
+  }
 
   const run = chatRunRegistry.startRun({
     appSessionId: sessionId,
@@ -942,7 +963,7 @@ export async function runDetachedChatTurn(
     interruptActiveRun?: boolean;
   },
   dependencies: ChatWebSocketDependencies,
-): Promise<{ started: boolean; error: string | null }> {
+): Promise<{ started: boolean; error: string | null; openInTerminal?: boolean }> {
   const session = sessionsDb.getSessionById(input.sessionId);
   if (!session) {
     return { started: false, error: 'The session no longer exists.' };
@@ -951,6 +972,13 @@ export async function runDetachedChatTurn(
   const provider = session.provider as LLMProvider;
   if (!dependencies.runtime.hasRuntime(provider)) {
     return { started: false, error: `Provider "${provider}" is not available.` };
+  }
+
+  // Checked before an interrupt: a turn that cannot start must not cost the
+  // session the run it is replacing.
+  const terminalHold = describeTerminalHold(session);
+  if (terminalHold) {
+    return { started: false, error: terminalHold, openInTerminal: true };
   }
 
   const activeRun = chatRunRegistry.getRun(input.sessionId);

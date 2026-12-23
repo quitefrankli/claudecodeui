@@ -31,3 +31,5 @@ export {
   MAX_SIDE_QUESTIONS_PER_SESSION,
   sideQuestionsService,
 } from './services/side-questions.service.js';
+// Used by the chat and Shell gateways to keep a session in one CLI at a time.
+export { findExternalClaudeCli } from './services/claude-cli-liveness.service.js';

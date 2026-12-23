@@ -61,8 +61,9 @@ async function sendClaimedQueuedMessage(
   );
 
   // The registry check and run reservation are separate operations. If a run
-  // wins that tiny race, put the turn back so the next poll tries again.
-  if (!result.started && result.error === 'A run was already in progress for this session.') {
+  // wins that tiny race, put the turn back so the next poll tries again. The
+  // same goes for a session open in a terminal: it is free once that CLI exits.
+  if (!result.started && (result.openInTerminal || result.error === 'A run was already in progress for this session.')) {
     sessionDraftsDb.restoreQueuedMessage(candidate);
     return;
   }

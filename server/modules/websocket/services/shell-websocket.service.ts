@@ -5,7 +5,7 @@ import path from 'node:path';
 import pty, { type IPty } from 'node-pty';
 import { WebSocket, type RawData } from 'ws';
 
-import { resolveCodexCommandLine } from '@/modules/providers/index.js';
+import { findExternalClaudeCli, resolveCodexCommandLine } from '@/modules/providers/index.js';
 import { parseIncomingJsonObject, stripAnsiSequences } from '@/shared/utils.js';
 
 type ShellIncomingMessage = {
@@ -627,6 +627,20 @@ export function handleShellConnection(
             ? `_cmd_${Buffer.from(initialCommand).toString('base64').slice(0, 16)}`
             : '';
         ptySessionKey = `${projectPath}_${sessionId ?? 'default'}${commandSuffix}`;
+
+        const wouldSpawn = isLoginCommand || forceRestart || !ptySessionsMap.has(ptySessionKey);
+        // A CLI the user has open in a terminal of their own would be a second
+        // writer on the same transcript.
+        const externalPid = wouldSpawn && !isPlainShell && hasSession && provider === 'claude'
+          ? findExternalClaudeCli(resolveResumeSessionId(data, dependencies) ?? '')
+          : null;
+        if (externalPid !== null) {
+          ws.send(JSON.stringify({
+            type: 'error',
+            message: `This session is open in Claude in a terminal (pid ${externalPid}). Continue there, or exit it and restart the Shell, so two CLIs don't write the same session.`,
+          }));
+          return;
+        }
 
         if (isLoginCommand || forceRestart) {
           const oldSession = ptySessionsMap.get(ptySessionKey);

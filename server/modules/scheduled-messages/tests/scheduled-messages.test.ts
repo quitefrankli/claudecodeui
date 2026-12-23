@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -161,6 +161,39 @@ test('a queued message stays pending while its session is busy', async () => {
     assert.deepEqual(sessionDraftsDb.getDrafts(userId)[0]?.queuedMessage, {
       content: 'send after this run',
     });
+  });
+});
+
+test('a queued message waits while its session is open in a terminal', { skip: process.platform !== 'linux' }, async () => {
+  await withIsolatedDatabase(async (userId) => {
+    const home = await mkdtemp(path.join(tmpdir(), 'scheduled-messages-home-'));
+    const previousHome = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      sessionsDb.assignProviderSessionId(SESSION_ID, 'open-in-terminal');
+      sessionDraftsDb.saveDraft(userId, SESSION_ID, { text: '', queuedMessage: { content: 'send after /exit' } });
+      // This test's parent stands in for the CLI: a live process the server did not start.
+      const stat = await readFile(`/proc/${process.ppid}/stat`, 'utf8');
+      const registry = path.join(home, '.claude', 'sessions');
+      const record = path.join(registry, `${process.ppid}.json`);
+      await mkdir(registry, { recursive: true });
+      await writeFile(record, JSON.stringify({
+        pid: process.ppid, sessionId: 'open-in-terminal', status: 'idle',
+        procStart: stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19],
+      }));
+
+      const runs: RunCall[] = [];
+      await dispatchQueuedMessages(createRuntime(runs));
+      assert.equal(runs.length, 0);
+      assert.deepEqual(sessionDraftsDb.getDrafts(userId)[0]?.queuedMessage, { content: 'send after /exit' });
+
+      await rm(record);
+      await dispatchQueuedMessages(createRuntime(runs));
+      assert.equal(runs.length, 1);
+    } finally {
+      process.env.HOME = previousHome;
+      await rm(home, { recursive: true, force: true });
+    }
   });
 });
 
