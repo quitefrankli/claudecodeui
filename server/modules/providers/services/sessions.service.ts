@@ -4,6 +4,12 @@ import path from 'node:path';
 
 import { projectsDb, sessionPinsDb, sessionsDb } from '@/modules/database/index.js';
 import { broadcastSessionUpserted, chatRunRegistry } from '@/modules/websocket/index.js';
+import {
+  readClaudeAgentActivity,
+  readClaudeAgentMap,
+  readClaudeJobOutput,
+  type AgentMapFiles,
+} from '@/modules/providers/list/claude/claude-agent-map.js';
 import { providerRegistry } from '@/modules/providers/provider.registry.js';
 import { listBusyClaudeCliSessions } from '@/modules/providers/services/claude-cli-liveness.service.js';
 import { providerCapabilitiesService } from '@/modules/providers/services/provider-capabilities.service.js';
@@ -283,7 +289,63 @@ async function readCurrentContextHistory(
   };
 }
 
+/** Where a session's agent map is read from; null for a chat with no transcript yet. */
+function resolveAgentMapFiles(sessionId: string): { files: AgentMapFiles; providerSessionId: string } | null {
+  const session = sessionsDb.getSessionById(sessionId);
+  if (!session) {
+    throw new AppError(`Session "${sessionId}" was not found.`, { code: 'SESSION_NOT_FOUND', statusCode: 404 });
+  }
+  if (session.provider !== 'claude') {
+    throw new AppError('This provider has no agent map.', { code: 'AGENT_MAP_UNSUPPORTED', statusCode: 400 });
+  }
+  if (!session.jsonl_path || !session.provider_session_id) {
+    return null;
+  }
+  return {
+    files: {
+      transcript: session.jsonl_path,
+      subagentDirectory: path.join(path.dirname(session.jsonl_path), session.provider_session_id, 'subagents'),
+    },
+    providerSessionId: session.provider_session_id,
+  };
+}
+
 export const sessionsService = {
+  /** The agents and background jobs of a session, for the composer's agent map. */
+  async getAgentMap(sessionId: string) {
+    const resolved = resolveAgentMapFiles(sessionId);
+    if (!resolved) {
+      return { now: Date.now(), agents: [], jobs: [] };
+    }
+    const tasks = (providerRegistry.resolveProvider('claude').runtime.listBackgroundWork?.() ?? [])
+      .find((entry) => entry.sessionId === sessionId)?.tasks ?? [];
+    const turnRunning = chatRunRegistry.isProcessing(sessionId);
+    // Busy, but not with anything run from here: the Shell or a terminal has it.
+    const untracked = !turnRunning && tasks.length === 0
+      && (await listBusyClaudeCliSessions()).some((live) => live.providerSessionId === resolved.providerSessionId);
+    return readClaudeAgentMap(resolved.files, { turnRunning, tasks, untracked });
+  },
+
+  /** One background job's output, for the agent map. */
+  async getAgentMapJobOutput(sessionId: string, taskId: string, full: boolean) {
+    const resolved = resolveAgentMapFiles(sessionId);
+    const output = resolved && await readClaudeJobOutput(resolved.files, taskId, full);
+    if (!output) {
+      throw new AppError('This job has no output.', { code: 'JOB_OUTPUT_NOT_FOUND', statusCode: 404 });
+    }
+    return output;
+  },
+
+  /** What one agent did, for the agent map. */
+  async getAgentMapActivity(sessionId: string, agentId: string) {
+    const resolved = resolveAgentMapFiles(sessionId);
+    const activity = resolved && await readClaudeAgentActivity(resolved.files, agentId);
+    if (!activity) {
+      throw new AppError('Agent not found.', { code: 'AGENT_NOT_FOUND', statusCode: 404 });
+    }
+    return activity;
+  },
+
   /**
    * Lists provider ids that can load session history and normalize live messages.
    */

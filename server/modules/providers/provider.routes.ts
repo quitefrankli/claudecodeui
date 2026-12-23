@@ -1051,6 +1051,32 @@ router.get(
   }),
 );
 
+router.get(
+  '/sessions/:sessionId/agent-map',
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json(createApiSuccessResponse(await sessionsService.getAgentMap(parseSessionId(req.params.sessionId))));
+  }),
+);
+
+router.get(
+  '/sessions/:sessionId/agent-map/jobs/:taskId/output',
+  asyncHandler(async (req: Request, res: Response) => {
+    const sessionId = parseSessionId(req.params.sessionId);
+    const taskId = readPathParam(req.params.taskId, 'taskId');
+    const full = parseOptionalBooleanQuery(req.query.full, 'full') ?? false;
+    res.json(createApiSuccessResponse(await sessionsService.getAgentMapJobOutput(sessionId, taskId, full)));
+  }),
+);
+
+router.get(
+  '/sessions/:sessionId/agent-map/agents/:agentId',
+  asyncHandler(async (req: Request, res: Response) => {
+    const sessionId = parseSessionId(req.params.sessionId);
+    const agentId = readPathParam(req.params.agentId, 'agentId');
+    res.json(createApiSuccessResponse(await sessionsService.getAgentMapActivity(sessionId, agentId)));
+  }),
+);
+
 // Declared before the generic `/sessions/:sessionId` routes below, like every
 // other session-specific route in this file.
 router.delete(

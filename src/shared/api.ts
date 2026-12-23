@@ -463,6 +463,12 @@ export const api = {
       pagination: { limit?: number | null; offset?: number } = {},
       options: ApiRequestOptions = {},
     ) => get(sessionMessagesUrl(sessionId, pagination), options),
+    sessionAgentMap: (sessionId: string) =>
+      get(`/api/providers/sessions/${encodeURIComponent(sessionId)}/agent-map`),
+    sessionAgentActivity: (sessionId: string, agentId: string) =>
+      get(`/api/providers/sessions/${encodeURIComponent(sessionId)}/agent-map/agents/${encodeURIComponent(agentId)}`),
+    sessionJobOutput: (sessionId: string, taskId: string, full: boolean) =>
+      get(`/api/providers/sessions/${encodeURIComponent(sessionId)}/agent-map/jobs/${encodeURIComponent(taskId)}/output?full=${full}`),
     sessionTokenUsage: (sessionId: string) =>
       get(`/api/providers/sessions/${encodeURIComponent(sessionId)}/token-usage`),
     sessionActiveModel: (provider: string, sessionId: string, options: ApiRequestOptions = {}) =>

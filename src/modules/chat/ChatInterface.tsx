@@ -253,6 +253,13 @@ function ChatInterface({
   }, [addMessage, currentSessionId, requestLatestMessages, routeSessionId, selectedSession?.id, setTokenBudget, supportsContextClearing, t]);
 
   // The button asks first: unlike a typed `/clear`, a click can be a slip.
+  const stopTaskSessionId = selectedSession?.id ?? currentSessionId;
+  const handleStopTask = useCallback((taskId: string) => {
+    if (stopTaskSessionId) {
+      sendMessage({ type: 'chat.stop-task', sessionId: stopTaskSessionId, taskId });
+    }
+  }, [sendMessage, stopTaskSessionId]);
+
   const handleClearContextClick = useCallback(() => {
     if (window.confirm(t('misc.clearContextConfirm'))) {
       void handleClearContext();
@@ -732,6 +739,8 @@ function ChatInterface({
           onClearInput={handleClearInput}
           onSubmit={handleSubmit}
           isDragActive={isDragActive}
+          agentMapSessionId={provider === 'claude' ? selectedSession?.id ?? currentSessionId : null}
+          onStopTask={handleStopTask}
           queuedDraft={queuedDraft}
           backgroundSendPrompt={backgroundSendPrompt}
           onResolveBackgroundSendPrompt={resolveBackgroundSendPrompt}

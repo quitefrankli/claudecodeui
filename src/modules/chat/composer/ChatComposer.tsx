@@ -35,6 +35,7 @@ import PermissionRequestsBanner from '@/modules/chat/composer/PermissionRequests
 import TokenUsageSummary from '@/modules/chat/composer/TokenUsageSummary';
 import QueuedMessageCard from '@/modules/chat/composer/QueuedMessageCard';
 import SteeredMessageCard from '@/modules/chat/composer/SteeredMessageCard';
+import AgentMap from '@/modules/chat/composer/AgentMap';
 import BackgroundSendDialog from '@/modules/chat/composer/BackgroundSendDialog';
 import { ScheduleMessagePopover } from '@/modules/chat/composer/ScheduleMessagePopover';
 import { ScheduledMessageList } from '@/modules/chat/composer/ScheduledMessageList';
@@ -84,6 +85,10 @@ type ChatComposerProps = {
   onClearInput: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement> | MouseEvent<HTMLButtonElement> | TouchEvent<HTMLButtonElement>) => void;
   isDragActive: boolean;
+  /** The session whose agents and background jobs the agent map shows; null where there is none to show. */
+  agentMapSessionId?: string | null;
+  /** Stops one background task of that session. */
+  onStopTask?: (taskId: string) => void;
   queuedDraft: QueuedDraft | null;
   backgroundSendPrompt: BackgroundSendPrompt | null;
   onResolveBackgroundSendPrompt: (choice: BackgroundSendChoice) => void;
@@ -173,6 +178,8 @@ export default function ChatComposer({
   onClearInput,
   onSubmit,
   isDragActive,
+  agentMapSessionId = null,
+  onStopTask,
   queuedDraft,
   backgroundSendPrompt,
   onResolveBackgroundSendPrompt,
@@ -512,6 +519,15 @@ export default function ChatComposer({
             )}
 
             <TokenUsageSummary usage={tokenBudget} onClick={onShowTokenUsage} />
+
+            {agentMapSessionId && (
+              <AgentMap
+                key={agentMapSessionId}
+                sessionId={agentMapSessionId}
+                isBusy={Boolean(activity)}
+                onStopTask={onStopTask}
+              />
+            )}
 
             {onClearContext && (
               <PromptInputButton
