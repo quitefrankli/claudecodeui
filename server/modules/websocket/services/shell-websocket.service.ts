@@ -5,7 +5,7 @@ import path from 'node:path';
 import pty, { type IPty } from 'node-pty';
 import { WebSocket, type RawData } from 'ws';
 
-import { resolveCodexCommandLine } from '@/modules/providers/index.js';
+import { findExternalClaudeCli, resolveCodexCommandLine } from '@/modules/providers/index.js';
 import { chatRunRegistry } from '@/modules/websocket/services/chat-run-registry.service.js';
 import { parseIncomingJsonObject, stripAnsiSequences } from '@/shared/utils.js';
 
@@ -715,6 +715,18 @@ export function handleShellConnection(
           chatRunRegistry.holdsProviderProcess(sessionId)
         ) {
           ws.send(JSON.stringify({ type: 'error', message: SESSION_BUSY_IN_CHAT_MESSAGE }));
+          return;
+        }
+
+        // The same goes for a CLI the user has open in a terminal of their own.
+        const externalPid = wouldSpawn && !isPlainShell && hasSession && provider === 'claude'
+          ? findExternalClaudeCli(resolveResumeSessionId(data, dependencies) ?? '')
+          : null;
+        if (externalPid !== null) {
+          ws.send(JSON.stringify({
+            type: 'error',
+            message: `This session is open in Claude in a terminal (pid ${externalPid}). Continue there, or exit it and restart the Shell, so two CLIs don't write the same session.`,
+          }));
           return;
         }
 

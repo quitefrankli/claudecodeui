@@ -7,6 +7,7 @@ import type { WebSocket } from 'ws';
 import { sessionsDb } from '@/modules/database/index.js';
 import { notifyRunFailed } from '@/modules/notifications/index.js';
 import {
+  findExternalClaudeCli,
   MAX_CONCURRENT_SIDE_QUESTIONS_PER_SESSION,
   providerCapabilitiesService,
   providerModelsService,
@@ -59,8 +60,18 @@ const SESSION_OPEN_IN_SHELL_MESSAGES = {
 type ChatTurnDispatchResult = {
   started: boolean;
   error: string | null;
-  busy?: 'RUN_IN_PROGRESS' | 'SESSION_OPEN_IN_SHELL';
+  busy?: 'RUN_IN_PROGRESS' | 'SESSION_OPEN_IN_SHELL' | 'SESSION_OPEN_IN_TERMINAL';
 };
+
+/** Why a turn cannot start while a Claude CLI outside CloudCLI has the session open, or null. */
+function describeTerminalHold(session: NonNullable<ReturnType<typeof sessionsDb.getSessionById>>): string | null {
+  const pid = session.provider === 'claude' && session.provider_session_id
+    ? findExternalClaudeCli(session.provider_session_id)
+    : null;
+  return pid === null
+    ? null
+    : `This session is open in Claude in a terminal (pid ${pid}). Continue there, or exit it (/exit) and send again, so two CLIs don't write the same session.`;
+}
 
 /**
  * Trust boundary for client-supplied image attachments: chat.send options come
@@ -379,6 +390,13 @@ async function dispatchRun(
   // ended here; one the user is working in refuses the turn until it exits.
   // Scheduled sends report the returned error on the schedule; the queued-turn
   // dispatcher sees `busy` and keeps its turn for a later pass.
+  const terminalHold = describeTerminalHold(session);
+  if (terminalHold) {
+    if (ws) {
+      sendProtocolError(ws, 'SESSION_OPEN_IN_TERMINAL', terminalHold, sessionId);
+    }
+    return { started: false, error: terminalHold, busy: 'SESSION_OPEN_IN_TERMINAL' };
+  }
   endUnusedShellsForSession(sessionId);
   const shellHold = getShellHoldOnSession(sessionId);
   if (shellHold) {
@@ -1040,6 +1058,10 @@ export async function runDetachedChatTurn(
 
   // Checked before an interrupt: a turn that cannot start must not cost the
   // session the run it is replacing.
+  const terminalHold = describeTerminalHold(session);
+  if (terminalHold) {
+    return { started: false, error: terminalHold, busy: 'SESSION_OPEN_IN_TERMINAL' };
+  }
   const shellHold = getShellHoldOnSession(input.sessionId);
   if (shellHold) {
     return { started: false, error: SESSION_OPEN_IN_SHELL_MESSAGES[shellHold], busy: 'SESSION_OPEN_IN_SHELL' };

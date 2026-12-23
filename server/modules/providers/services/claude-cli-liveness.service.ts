@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -118,4 +119,65 @@ export async function listBusyClaudeCliSessions(): Promise<LiveClaudeCliSession[
   );
 
   return sessions.filter((session): session is LiveClaudeCliSession => session !== null);
+}
+
+/** Parent pid and start time of a process, read from procfs; null once it is gone. */
+function readProcessStat(pid: number): { parentPid: number; startTime: string } | null {
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    // Counted from the last ')', see `isRecordedProcessAlive`.
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return { parentPid: Number(fields[1]), startTime: fields[19] };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The pid of a Claude CLI that has this session open and was not started by
+ * this server, such as one in the user's own terminal; null when there is none.
+ *
+ * Used by the chat and Shell gateways, which would otherwise resume the session
+ * in a second CLI: both would write one transcript and act on one working tree.
+ * An idle CLI counts too, since its next prompt goes to the same transcript.
+ *
+ * Synchronous on purpose: a chat run is registered in the same tick its message
+ * arrives, so a subscribe sent right behind it sees the run. Needs procfs to
+ * tell this server's own CLIs apart, so other platforms report none.
+ */
+export function findExternalClaudeCli(providerSessionId: string, serverPid: number = process.pid): number | null {
+  if (process.platform !== 'linux' || !providerSessionId) {
+    return null;
+  }
+  let entries: string[];
+  try {
+    entries = fs.readdirSync(registryDirectory());
+  } catch {
+    return null;
+  }
+
+  for (const entry of entries.filter((name) => name.endsWith('.json')).slice(0, MAX_REGISTRY_FILES)) {
+    let record: Record<string, unknown> | null;
+    try {
+      record = JSON.parse(fs.readFileSync(path.join(registryDirectory(), entry), 'utf8')) as Record<string, unknown> | null;
+    } catch {
+      continue;
+    }
+    const pid = record?.pid;
+    if (record?.sessionId !== providerSessionId || typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) {
+      continue;
+    }
+    const stat = readProcessStat(pid);
+    if (!stat || (typeof record.procStart === 'string' && record.procStart && record.procStart !== stat.startTime)) {
+      continue;
+    }
+    let ancestor = pid;
+    while (ancestor > 1 && ancestor !== serverPid) {
+      ancestor = readProcessStat(ancestor)?.parentPid ?? 0;
+    }
+    if (ancestor !== serverPid) {
+      return pid;
+    }
+  }
+  return null;
 }
