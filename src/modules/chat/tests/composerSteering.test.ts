@@ -241,3 +241,26 @@ test('Steer chosen just as the turn ended sends the message as the next turn', a
   assert.equal(steerFrames(sent).length, 0);
   assert.equal(sent.filter((frame) => frame.type === 'chat.send').length, 1);
 });
+
+const pressEnter = async (view: View, text: string) => {
+  await act(async () => { view.result.current.setInput(text); });
+  await act(async () => {
+    view.result.current.handleKeyDown({
+      key: 'Enter', preventDefault: () => undefined, nativeEvent: { isComposing: false },
+      altKey: false, shiftKey: false, ctrlKey: true, metaKey: false,
+    } as never);
+  });
+};
+
+test('Enter during a turn steers, and queues what cannot be steered', async () => {
+  const steering = render();
+  await pressEnter(steering.view, 'status?');
+  assert.equal(steerFrames(steering.sent).length, 1);
+  assert.equal(queued.size, 0);
+  steering.view.unmount();
+
+  const unsupported = render({ supportsSteering: false });
+  await pressEnter(unsupported.view, 'later');
+  assert.equal(steerFrames(unsupported.sent).length, 0);
+  assert.equal(queued.size, 1);
+});

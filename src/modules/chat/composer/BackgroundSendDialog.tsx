@@ -9,6 +9,8 @@ type BackgroundSendDialogProps = {
   supportsSideQuestions?: boolean;
   /** False only for an attachment-only composer: a side question cannot carry attachments, so an empty question would be refused silently. Defaults to true so existing callers, which only ever opened this dialog with typed text, keep working. */
   hasText?: boolean;
+  /** The provider can take the message into the process the work runs in, so sending it does not stop the work. */
+  joinsBackgroundWork?: boolean;
   onResolve: (choice: BackgroundSendChoice) => void;
 };
 
@@ -23,7 +25,7 @@ type BackgroundSendDialogProps = {
  * repeat) cancels instead of stopping the work. Esc and a click outside also
  * cancel. Sending anyway takes a deliberate click or Tab.
  */
-export default function BackgroundSendDialog({ prompt, supportsSideQuestions = false, hasText = true, onResolve }: BackgroundSendDialogProps) {
+export default function BackgroundSendDialog({ prompt, supportsSideQuestions = false, hasText = true, joinsBackgroundWork = false, onResolve }: BackgroundSendDialogProps) {
   const { t } = useTranslation('chat');
 
   return (
@@ -51,7 +53,9 @@ export default function BackgroundSendDialog({ prompt, supportsSideQuestions = f
         )}
 
         <p id="background-send-dialog-description" className="mt-3 text-sm text-muted-foreground">
-          {t('claudeStatus.backgroundTask.prompt.description', {
+          {joinsBackgroundWork ? t('claudeStatus.backgroundTask.prompt.descriptionJoins', {
+            defaultValue: 'A new message keeps that work running, unless you changed the model, effort or permission mode since: then it is stopped. Queue the message to send it when the work finishes.',
+          }) : t('claudeStatus.backgroundTask.prompt.description', {
             defaultValue: 'A new message starts a new turn, which stops that work; anything it has not reported yet is lost. Queue the message to send it when the work finishes.',
           })}
         </p>

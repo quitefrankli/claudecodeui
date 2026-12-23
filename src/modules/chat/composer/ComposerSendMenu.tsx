@@ -75,17 +75,21 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
     : t('sendMenu.sendAnyway.label', { defaultValue: 'Send anyway' });
   const lastDescription = state === 'responding'
     ? t('sendMenu.stop.description', { defaultValue: 'End the response being written' })
-    : t('sendMenu.sendAnyway.description', { defaultValue: 'Send now; this stops the background work' });
+    : supportsSteering
+      ? t('sendMenu.sendAnyway.descriptionJoins', { defaultValue: 'Send now; background work keeps running unless you changed the model, effort or mode' })
+      : t('sendMenu.sendAnyway.description', { defaultValue: 'Send now; this stops the background work' });
   const lastChoice: ComposerSendMenuChoice = state === 'responding' ? 'stop' : 'send';
   const queueDescription = state === 'responding'
     ? t('sendMenu.queue.descriptionResponding', { defaultValue: 'Send when this turn ends' })
     : t('sendMenu.queue.descriptionBackground', { defaultValue: 'Send when the background work ends' });
-  // Enter only queues while a turn is written; during background work it
+  // Enter only steers or queues while a turn is written; during background work it
   // opens the "send anyway?" confirm dialog instead, so Queue gets no hint
   // there, matching that row's own description above.
-  const queueShortcut = state === 'responding'
+  const enterShortcut = state === 'responding'
     ? (sendByCtrlEnter ? (isApplePlatform ? '⌘↵' : 'Ctrl+↵') : '↵')
     : null;
+  // Enter steers where the provider can, and queues elsewhere.
+  const queueShortcut = supportsSteering ? null : enterShortcut;
   // Esc stops a running turn; background work has no key for Send anyway,
   // so the last row's hint follows the same gate as Queue's.
   const lastShortcut = state === 'responding' ? 'esc' : null;
@@ -131,6 +135,7 @@ export default function ComposerSendMenu({ state, hasInput, hasText = hasInput, 
               role="menuitem"
               label={t('sendMenu.steer.label', { defaultValue: 'Steer' })}
               description={t('sendMenu.steer.description', { defaultValue: 'Send into this turn; read at the next tool call' })}
+              trailing={enterShortcut ? <ShortcutHint>{enterShortcut}</ShortcutHint> : undefined}
               onSelect={() => select('steer')}
             />
           )}

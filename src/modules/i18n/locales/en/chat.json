@@ -182,6 +182,7 @@
     "hintText": {
       "ctrlEnter": "Ctrl+Enter to send • Shift+Enter for new line • Tab to change modes • / for slash commands",
       "enter": "Enter to send • Shift+Enter for new line • Tab to change modes • / for slash commands",
+      "steer": "Enter to send into this turn • queue it from the send menu",
       "queue": "Enter to queue your next message",
       "appendQueued": "Enter to add to the queued message"
     },
@@ -308,7 +309,8 @@
     },
     "sendAnyway": {
       "label": "Send anyway",
-      "description": "Send now; this stops the background work"
+      "description": "Send now; this stops the background work",
+      "descriptionJoins": "Send now; background work keeps running unless you changed the model, effort or mode"
     }
   },
   "shell": {
@@ -370,6 +372,7 @@
       "prompt": {
         "title": "This session still has background work running",
         "description": "A new message starts a new turn, which stops that work; anything it has not reported yet is lost. Queue the message to send it when the work finishes.",
+        "descriptionJoins": "A new message keeps that work running, unless you changed the model, effort or permission mode since: then it is stopped. Queue the message to send it when the work finishes.",
         "cancel": "Cancel",
         "queue": "Queue",
         "sendAnyway": "Send anyway",

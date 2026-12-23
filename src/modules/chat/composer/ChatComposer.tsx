@@ -289,8 +289,12 @@ export default function ChatComposer({
   const hasQueuedDraft = Boolean(queuedDraft);
   const hasAnyInput = Boolean(input.trim() || attachedFiles.length > 0);
   const canQueueDraft = isLoading && hasAnyInput;
+  // Enter steers a running turn; a slash command is a turn of its own and queues.
+  const entersIntoTurn = supportsSteering && !input.trimStart().startsWith('/');
   const submitHint = canQueueDraft
-    ? hasQueuedDraft
+    ? entersIntoTurn
+      ? t('input.hintText.steer', { defaultValue: 'Enter to send into this turn • queue it from the send menu' })
+      : hasQueuedDraft
       ? t('input.hintText.appendQueued', { defaultValue: 'Enter to add to the queued message' })
       : t('input.hintText.queue', { defaultValue: 'Enter to queue your next message' })
     : sendByCtrlEnter
@@ -351,6 +355,7 @@ export default function ChatComposer({
       <BackgroundSendDialog
         prompt={backgroundSendPrompt}
         supportsSideQuestions={supportsSideQuestions}
+        joinsBackgroundWork={supportsSteering}
         hasText={Boolean(input.trim())}
         onResolve={onResolveBackgroundSendPrompt}
       />

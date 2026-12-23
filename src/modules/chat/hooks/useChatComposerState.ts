@@ -1854,7 +1854,9 @@ export function useChatComposerState({
       if (event.key === 'Enter') {
         if ((event.ctrlKey || event.metaKey) && !event.shiftKey) {
           event.preventDefault();
-          handleSubmit(event);
+          // Into the running turn, like the Claude CLI; the send menu still queues.
+          // With no turn running, or one that cannot take it, this is a plain submit.
+          handleSubmit(event, undefined, { steerIntoTurn: true });
         } else if (
           !event.shiftKey
           && !event.ctrlKey
@@ -1866,7 +1868,9 @@ export function useChatComposerState({
           && !isSoftKeyboardEnvironment()
         ) {
           event.preventDefault();
-          handleSubmit(event);
+          // Into the running turn, like the Claude CLI; the send menu still queues.
+          // With no turn running, or one that cannot take it, this is a plain submit.
+          handleSubmit(event, undefined, { steerIntoTurn: true });
         }
       }
     },
