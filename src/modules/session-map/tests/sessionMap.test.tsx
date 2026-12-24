@@ -87,7 +87,7 @@ test('the legend counts each state and hides it when switched off', async () => 
   expect(nodeIds()).toEqual(['busy', 'asking', 'quiet']);
   fireEvent.click(screen.getByRole('button', { name: /Idle\s*1/ }));
   expect(nodeIds()).toEqual(['busy', 'asking']);
-  expect(screen.getByRole('button', { name: /Waiting for me\s*1/ }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: /Unseen\s*1/ }).getAttribute('aria-pressed')).toBe('true');
 });
 
 test('the project filter leaves only that project', async () => {

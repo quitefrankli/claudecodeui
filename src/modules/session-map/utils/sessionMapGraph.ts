@@ -8,10 +8,10 @@ import type {
 
 const SUBAGENT_RADIUS = 16;
 const MAX_RELATED = 3;
-// White text reads on all of these. Greens and ambers are left out: they mean running and waiting.
+// White text reads on all of these. No greys, which would look like an old session. Greens and ambers are left out: they mean running and waiting.
 const PROJECT_COLORS = [
   '#2563eb', '#be185d', '#0f766e', '#7c3aed', '#a34a28', '#0369a1',
-  '#a21caf', '#475569', '#4338ca', '#9f1239', '#0e7490', '#6b5b45',
+  '#a21caf', '#dc2626', '#4338ca', '#9f1239', '#0e7490', '#8a5a00',
 ];
 
 /** Used by the map to group sessions; sessions without a project still group by its name. */
@@ -19,8 +19,8 @@ export const getProjectKey = (session: SessionMapSession): string => session.pro
 
 /**
  * Used by the map for colour and filtering. `attentionSessionIds` holds every
- * session with activity the user has not looked at, so a busy one only counts
- * as waiting when it is really stopped on a question.
+ * session with activity the user has not looked at, so a busy one is not
+ * "unseen" yet, and only a pending question makes it "waiting".
  */
 export function getSessionStatus(
   session: SessionMapSession,
@@ -33,7 +33,7 @@ export function getSessionStatus(
   if (busySessionIds.has(session.id)) {
     return 'running';
   }
-  return attentionSessionIds.has(session.id) ? 'waiting' : 'idle';
+  return attentionSessionIds.has(session.id) ? 'unseen' : 'idle';
 }
 
 /** Used by the map to dim what the search does not find; every word must occur in the title or project. */

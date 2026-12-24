@@ -446,6 +446,7 @@
     "lastMonth": "Last 30 days",
     "status": {
       "waiting": "Waiting for me",
+      "unseen": "Unseen",
       "running": "Running",
       "idle": "Idle"
     },
@@ -458,6 +459,13 @@
       "reset": "Reset"
     },
     "related": "Close to",
+    "age": {
+      "title": "Last active",
+      "day": "24 hours",
+      "week": "7 days",
+      "month": "30 days",
+      "older": "Older"
+    },
     "rearrange": "Rearrange",
     "fit": "Fit to screen",
     "canvasLabel": "Map of {{count}} sessions. Use the search field to open one with the keyboard.",

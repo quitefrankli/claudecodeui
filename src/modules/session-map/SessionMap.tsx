@@ -43,7 +43,7 @@ export function SessionMap({ selectedSessionId, attentionSessionIds, onOpenSessi
   // The oldest activity shown, or null for any age.
   const [maxAgeDays, setMaxAgeDays] = useState<number | null>(null);
   // The states shown, toggled with the legend buttons.
-  const [statuses, setStatuses] = useState<ReadonlySet<SessionMapStatus>>(new Set(['waiting', 'running', 'idle']));
+  const [statuses, setStatuses] = useState<ReadonlySet<SessionMapStatus>>(new Set(['waiting', 'unseen', 'running', 'idle']));
   // The slider values, remembered per browser like the layout they produce.
   const [pulls, setPulls] = useState(readPulls);
   // Sessions whose subagents are drawn as child nodes, toggled with their badge.
@@ -71,7 +71,7 @@ export function SessionMap({ selectedSessionId, attentionSessionIds, onOpenSessi
     .sort((a, b) => a.name.localeCompare(b.name)), [data]);
   const projectColors = useMemo(() => assignProjectColors(data?.nodes ?? []), [data]);
   const statusCounts = useMemo(() => {
-    const counts: Record<SessionMapStatus, number> = { waiting: 0, running: 0, idle: 0 };
+    const counts: Record<SessionMapStatus, number> = { waiting: 0, unseen: 0, running: 0, idle: 0 };
     for (const session of data?.nodes ?? []) {
       counts[getStatus(session)] += 1;
     }

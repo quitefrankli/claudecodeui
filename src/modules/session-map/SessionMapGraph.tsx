@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import ForceGraph2D, { type ForceGraphMethods } from 'react-force-graph-2d';
 
 import { SessionMapTooltip } from '@/modules/session-map/SessionMapTooltip';
+import { AGE_STEPS, getAgeFade, getContrast, mixColors, STATUS_MARKS } from '@/modules/session-map/utils/sessionMapColors';
 import { buildGraph, findRelatedSessions, getProjectKey, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
 import { getFontStep, layoutCircleLabel, type CircleLabel } from '@/modules/session-map/utils/sessionMapLabel';
 import {
@@ -57,13 +58,14 @@ type SessionMapGraphProps = {
 // Regions and halos match the app's --muted and --background, which a canvas cannot read.
 const PALETTES = {
   light: {
+    // `faded` is what old bubbles turn into: near the background, but still a bubble.
     region: '#ebe9e4', regionLabel: '#64748b', text: '#1e293b', halo: '#f7f6f3', strongLine: '#475569',
-    dimLine: 'rgba(100,116,139,0.08)', activeLine: '#2563eb', selected: '#2563eb', badge: '#475569', badgeText: '#ffffff',
+    dimLine: 'rgba(100,116,139,0.08)', activeLine: '#2563eb', selected: '#1e293b', faded: '#cfccc5', unseen: '#2563eb', badge: '#475569', badgeText: '#ffffff',
     waiting: '#d97706', running: '#15803d', completed: '#64748b', failed: '#dc2626', stopped: '#92400e',
   },
   dark: {
     region: '#222224', regionLabel: '#94a3b8', text: '#e2e8f0', halo: '#141414', strongLine: '#cbd5e1',
-    dimLine: 'rgba(148,163,184,0.07)', activeLine: '#60a5fa', selected: '#60a5fa', badge: '#cbd5e1', badgeText: '#0b0f19',
+    dimLine: 'rgba(148,163,184,0.07)', activeLine: '#60a5fa', selected: '#ffffff', faded: '#36373b', unseen: '#3b82f6', badge: '#cbd5e1', badgeText: '#0b0f19',
     waiting: '#d97706', running: '#16a34a', completed: '#64748b', failed: '#dc2626', stopped: '#92400e',
   },
 } satisfies Record<string, Record<BackgroundTaskStatus | string, string>>;
@@ -76,15 +78,10 @@ const MIN_READABLE_PX = 7;
 /** How much of the project's colour its region takes on. */
 const REGION_TINT = 0.14;
 const DEFAULT_COLOR = '#475569';
+const DARK_TEXT = '#1e293b';
+const AGE_LEGEND_COLOR = '#2563eb';
 const MAX_FIT_SCALE = 2.4;
 const MAX_TITLE_LENGTH = 32;
-
-/** Opaque on purpose: a region is filled and outlined, and see-through colour would double where they overlap. */
-function mixColors(base: string, tint: string, amount: number): string {
-  const read = (color: string) => [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
-  const tintChannels = read(tint);
-  return `rgb(${read(base).map((channel, index) => Math.round(channel + (tintChannels[index] - channel) * amount)).join(',')})`;
-}
 
 /** Only these lines are drawn; the other links just pull. */
 const isParentLink = (link: GraphLink): boolean => link.kind === 'fork' || link.kind === 'subagent';
@@ -318,6 +315,7 @@ export function SessionMapGraph({
       }
       const region = regions.get(getProjectKey(session)) ?? {
         name: session.projectName,
+        // Opaque: a region is filled and outlined, and see-through colour would double where they overlap.
         color: mixColors(palette.region, projectColors.get(getProjectKey(session)) ?? DEFAULT_COLOR, REGION_TINT),
         points: [],
       };
@@ -383,16 +381,19 @@ export function SessionMapGraph({
     const agent = agentsByNodeId.get(node.id);
     const status = agent?.status ?? getStatus(owner);
     const isSelected = node.id === selectedSessionId;
-    fillCircle(context, x, y, node.radius, agent
-      ? palette[agent.status]
-      : projectColors.get(node.projectKey) ?? DEFAULT_COLOR);
+    const color = agent ? palette[agent.status] : projectColors.get(node.projectKey) ?? DEFAULT_COLOR;
+    // Whatever is going on now matters at any age.
+    const isCurrent = agent ? agent.status === 'running' : status !== 'idle';
+    const fill = mixColors(color, palette.faded, isCurrent ? 0 : getAgeFade(owner.lastActivity, Date.now()));
+    fillCircle(context, x, y, node.radius, fill);
+    const textColor = getContrast(fill, '#ffffff') >= getContrast(fill, DARK_TEXT) ? '#ffffff' : DARK_TEXT;
 
     const label = getLabel(context, agent?.name ?? owner.title, node.radius, scale);
     if (label) {
       context.font = `500 ${label.fontSize * node.radius}px ${FONT_FAMILY}`;
       context.textBaseline = 'middle';
       for (const line of label.lines) {
-        drawText(context, line.text, x, y + line.y * node.radius, '#ffffff');
+        drawText(context, line.text, x, y + line.y * node.radius, textColor);
       }
     }
 
@@ -410,7 +411,7 @@ export function SessionMapGraph({
       fillCircle(context, markX, mark.y, mark.radius, palette[status]);
       context.font = `700 ${mark.radius * 1.4}px ${FONT_FAMILY}`;
       context.textBaseline = 'middle';
-      drawText(context, status === 'waiting' ? '!' : '▶', markX, mark.y + mark.radius * 0.08, '#ffffff');
+      drawText(context, STATUS_MARKS[status as SessionMapStatus], markX, mark.y + mark.radius * 0.08, '#ffffff');
     }
     if (isSelected) {
       drawRing(status === 'idle' ? 3.5 : 7.5, palette.selected);
@@ -440,7 +441,7 @@ export function SessionMapGraph({
       const isPointedAt = node.id === hoveredNodeId || node.id === selectedSessionId;
       const isFound = Boolean(query) && matchesQuery(owner, query);
       const isShown = isPointedAt || (query ? isFound : status !== 'idle');
-      const priority = isPointedAt ? 0 : status === 'waiting' ? 1 : status === 'running' ? 2 : 3;
+      const priority = isPointedAt ? 0 : status === 'waiting' ? 1 : status === 'unseen' ? 2 : status === 'running' ? 3 : 4;
       const title = agent?.name ?? owner.title;
       return isShown && !getLabel(context, title, node.radius, scale) ? [{
         text: title.length > MAX_TITLE_LENGTH ? `${title.slice(0, MAX_TITLE_LENGTH - 1)}…` : title,
@@ -622,6 +623,20 @@ export function SessionMapGraph({
           {tooltip}
         </div>
       )}
+
+      <div className="pointer-events-none absolute left-3 top-3 hidden items-center gap-3 rounded-md bg-background/80 px-2 py-1 text-[11px] text-muted-foreground sm:flex">
+        {t('sessionMap.age.title')}
+        {AGE_STEPS.map(({ key, fade }) => (
+          <span key={key} className="flex items-center gap-1">
+            <span
+              aria-hidden="true"
+              className="h-3 w-3 rounded-full"
+              style={{ backgroundColor: mixColors(AGE_LEGEND_COLOR, palette.faded, fade) }}
+            />
+            {t(`sessionMap.age.${key}`)}
+          </span>
+        ))}
+      </div>
 
       <div className="absolute bottom-3 right-3 flex gap-2">
         <button

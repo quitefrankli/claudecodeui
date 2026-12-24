@@ -2056,8 +2056,8 @@ type TaskPriority = 'high' | 'medium' | 'low' | string;
 
 //----------------- SESSION MAP ------------
 
-/** What a session is doing, as the map colours and filters it. `waiting` is a pending question or a finished, unseen answer. */
-export type SessionMapStatus = 'waiting' | 'running' | 'idle';
+/** What a session is doing, as the map colours and filters it. `waiting` is stopped on a question; `unseen` has finished and was not looked at since. */
+export type SessionMapStatus = 'waiting' | 'unseen' | 'running' | 'idle';
 
 /** One subagent of a mapped session. `parentId` names the agent that launched it when that is known. */
 export type SessionMapSubagent = { id: string; name: string; status: BackgroundTaskStatus; parentId?: string | null };

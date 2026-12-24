@@ -2,6 +2,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { STATUS_MARKS } from '@/modules/session-map/utils/sessionMapColors';
 import { Input } from '@/shared/ui';
 import type { SessionMapPulls, SessionMapStatus } from '@/shared/types';
 import { cn } from '@/shared/utils';
@@ -24,7 +25,7 @@ type SessionMapToolbarProps = {
   onResetPulls: () => void;
 };
 
-const STATUSES: SessionMapStatus[] = ['waiting', 'running', 'idle'];
+const STATUSES: SessionMapStatus[] = ['waiting', 'unseen', 'running', 'idle'];
 const PULL_KINDS: Array<keyof SessionMapPulls> = ['project', 'topic', 'files', 'time'];
 const AGES = [
   { days: null, labelKey: 'sessionMap.anyTime' },
@@ -35,6 +36,7 @@ const AGES = [
 // The same colours and marks the canvas draws, which makes these buttons its legend.
 const STATUS_CLASS: Record<SessionMapStatus, string> = {
   waiting: 'bg-[#d97706]',
+  unseen: 'bg-[#2563eb] dark:bg-[#3b82f6]',
   running: 'bg-[#15803d] dark:bg-[#16a34a]',
   idle: 'border border-muted-foreground',
 };
@@ -111,7 +113,7 @@ export function SessionMapToolbar({
               aria-hidden="true"
               className={cn('flex h-3 w-3 items-center justify-center rounded-full text-[8px] font-bold text-white', STATUS_CLASS[status])}
             >
-              {status === 'waiting' ? '!' : status === 'running' && '▶'}
+              {STATUS_MARKS[status]}
             </span>
             {t(`sessionMap.status.${status}`)}
             <span className="tabular-nums text-muted-foreground">{statusCounts[status]}</span>

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 
+import { AGE_STEPS, getAgeFade, getContrast, mixColors } from '@/modules/session-map/utils/sessionMapColors';
 import { assignProjectColors, buildGraph, filterSessions, getSessionStatus, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
 import { getFontStep, layoutCircleLabel } from '@/modules/session-map/utils/sessionMapLabel';
 import {
@@ -19,12 +20,12 @@ const build = (fields: Partial<Parameters<typeof buildGraph>[0]>) => buildGraph(
 
 beforeEach(() => localStorage.clear());
 
-test('unseen activity means waiting only once the session has stopped or asks something', () => {
+test('only a question means waiting; other activity is unseen once the session has stopped', () => {
   const has = new Set(['a']);
   const none = new Set<string>();
   expect(getSessionStatus(session('a', { isAwaitingAnswer: true }), none, has)).toBe('waiting');
   expect(getSessionStatus(session('a'), has, has)).toBe('running');
-  expect(getSessionStatus(session('a'), has, none)).toBe('waiting');
+  expect(getSessionStatus(session('a'), has, none)).toBe('unseen');
   expect(getSessionStatus(session('a'), none, none)).toBe('idle');
 });
 
@@ -56,6 +57,27 @@ test('a new project never changes the colours of the others', () => {
   expect(after.get('z')).toBe(before.get('z'));
   expect(after.get('m')).toBe(before.get('m'));
   expect(new Set(after.values()).size).toBe(3);
+});
+
+test('bubbles fade in steps with age, and an unknown age counts as old', () => {
+  const now = Date.parse('2026-02-01T00:00:00Z');
+  const fades = ['2026-01-31T12:00:00Z', '2026-01-28T00:00:00Z', '2026-01-10T00:00:00Z', '2025-06-01T00:00:00Z', null]
+    .map((lastActivity) => getAgeFade(lastActivity, now));
+  expect(fades).toEqual([...AGE_STEPS.map(({ fade }) => fade), AGE_STEPS[3].fade]);
+});
+
+test('names stay readable on every project colour at every age, light and dark', () => {
+  const colors = new Set(assignProjectColors(Array.from({ length: 12 }, (_, index) =>
+    session(String(index), { projectId: `p${index}` }))).values());
+  expect(colors.size).toBe(12);
+  for (const faded of ['#cfccc5', '#36373b']) {
+    for (const { fade } of AGE_STEPS) {
+      for (const color of colors) {
+        const fill = mixColors(color, faded, fade);
+        expect(Math.max(getContrast(fill, '#ffffff'), getContrast(fill, '#1e293b')), `${color} at ${fade}`).toBeGreaterThan(3.8);
+      }
+    }
+  }
 });
 
 describe('layoutCircleLabel', () => {
