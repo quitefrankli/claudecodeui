@@ -37,7 +37,7 @@ curl -fsSL https://github.com/quitefrankli/claudecodeui/releases/latest/download
 
 Whoever can log in can run commands as you, so open it to a network only if you trust that network.
 
-**Update:** run the installer again, or `cloudcli update`.
+**Update:** when a new version is out, the sidebar shows **Update available**. Click it, then **Update Now**: the update installs in the background, and the server restarts itself once no session or terminal is in use. Or run the installer again or `cloudcli update`, then restart the server.
 **Back to the official version:** `npm uninstall -g @quitefrankli/claudecodeui && npm install -g @cloudcli-ai/cloudcli`
 
 ---

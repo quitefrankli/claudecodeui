@@ -1998,3 +1998,17 @@ export type SessionMapLink = {
 export type SessionMapEmbedder = (chunks: string[]) => Promise<Float32Array>;
 
 // ---------------------------
+
+//----------------- SERVER UPDATE ------------
+
+/**
+ * What restarting the server would interrupt, since agents and terminals are
+ * its child processes. The server entrypoint counts it and the system module
+ * waits for both numbers to reach zero before it restarts into an update.
+ */
+export type LiveWork = {
+  sessions: number;
+  terminals: number;
+};
+
+// ---------------------------

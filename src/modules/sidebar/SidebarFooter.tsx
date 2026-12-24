@@ -19,6 +19,8 @@ function DiscordIcon({ className }: { className?: string }) {
 
 type SidebarFooterProps = {
   updateAvailable: boolean;
+  /** What the update under way is doing, or null when there is none. */
+  updateProgress: string | null;
   restartRequired: boolean;
   releaseInfo: ReleaseInfo | null;
   latestVersion: string | null;
@@ -31,6 +33,7 @@ type SidebarFooterProps = {
 /** Rendered by SidebarContent at the bottom of the panel for settings, update status and community links. */
 export default function SidebarFooter({
   updateAvailable,
+  updateProgress,
   restartRequired,
   releaseInfo,
   latestVersion,
@@ -58,7 +61,7 @@ export default function SidebarFooter({
       )}
 
       {/* Update banner */}
-      {updateAvailable && (
+      {(updateAvailable || updateProgress) && (
         <>
           <div className="nav-divider" />
           {/* Desktop update */}
@@ -76,7 +79,7 @@ export default function SidebarFooter({
                   {releaseInfo?.title || `v${latestVersion}`}
                 </span>
                 <span className="text-[10px] text-blue-500/70 dark:text-blue-400/60">
-                  {t('version.updateAvailable')}
+                  {updateProgress ?? t('version.updateAvailable')}
                 </span>
               </div>
             </button>
@@ -97,7 +100,7 @@ export default function SidebarFooter({
                   {releaseInfo?.title || `v${latestVersion}`}
                 </span>
                 <span className="text-xs text-blue-500/70 dark:text-blue-400/60">
-                  {t('version.updateAvailable')}
+                  {updateProgress ?? t('version.updateAvailable')}
                 </span>
               </div>
             </button>

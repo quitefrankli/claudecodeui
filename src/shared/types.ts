@@ -180,6 +180,26 @@ export type ReleaseInfo = {
 /** How this CloudCLI install was obtained; decides whether the UI offers a self-update action. */
 export type InstallMode = 'git' | 'npm';
 
+/** The server's report on updating itself, from `/api/system/self-update`; `live` is what a restart would interrupt. */
+export type SelfUpdateStatus = {
+  supported: boolean;
+  phase: 'idle' | 'installing' | 'waiting' | 'restarting' | 'failed';
+  version: string | null;
+  output: string;
+  error: string | null;
+  live: { sessions: number; terminals: number };
+};
+
+/** What the version-upgrade module's `useSelfUpdate` returns; the sidebar holds it and passes it to the update window. */
+export type SelfUpdateControls = {
+  status: SelfUpdateStatus | null;
+  isActive: boolean;
+  requestError: string | null;
+  cameBackUnchanged: boolean;
+  start: () => Promise<void>;
+  restartNow: () => Promise<void>;
+};
+
 // ---------------------------
 
 //----------------- SESSION PROCESSING STATE ------------

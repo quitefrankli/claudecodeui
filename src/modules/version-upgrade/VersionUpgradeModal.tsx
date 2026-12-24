@@ -4,8 +4,9 @@ import remarkGfm from "remark-gfm";
 import { useTranslation } from "react-i18next";
 
 import { api } from "@/shared/api";
-import type { ReleaseInfo,InstallMode } from "@/shared/types";
+import type { InstallMode, ReleaseInfo, SelfUpdateControls } from "@/shared/types";
 import { copyTextToClipboard,IS_PLATFORM } from "@/shared/utils";
+import { SelfUpdatePanel } from "@/modules/version-upgrade/SelfUpdatePanel";
 
 type VersionUpgradeModalProps = {
     isOpen: boolean;
@@ -14,6 +15,7 @@ type VersionUpgradeModalProps = {
     currentVersion: string;
     latestVersion: string | null;
     installMode: InstallMode;
+    selfUpdate: SelfUpdateControls;
 };
 
 const RELOAD_COUNTDOWN_START = 120;
@@ -25,14 +27,15 @@ export function VersionUpgradeModal({
     releaseInfo,
     currentVersion,
     latestVersion,
-    installMode
+    installMode,
+    selfUpdate
 }: VersionUpgradeModalProps) {
     const { t } = useTranslation('common');
     const upgradeCommand = installMode === 'npm'
         ? t('versionUpdate.npmUpgradeCommand')
         : IS_PLATFORM
             ? 'npm run update:platform'
-            : 'git checkout main && git pull && npm install';
+            : 'git checkout fork && git pull && npm install';
     const [isUpdating, setIsUpdating] = useState(false);
     const [updateOutput, setUpdateOutput] = useState('');
     const [updateError, setUpdateError] = useState('');
@@ -206,6 +209,7 @@ export function VersionUpgradeModal({
                     </div>
                 )}
 
+                {selfUpdate.status?.supported ? <SelfUpdatePanel selfUpdate={selfUpdate} onClose={onClose} /> : (<>
                 {/* Update Output */}
                 {(updateOutput || updateError) && (
                     <div className="space-y-2">
@@ -276,6 +280,7 @@ export function VersionUpgradeModal({
                         </>
                     )}
                 </div>
+                </>)}
             </div>
         </div>
     );

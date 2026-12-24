@@ -4,6 +4,7 @@ import type { Extension } from '@codemirror/state';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { usePageReloadHold } from '@/shared/hooks/usePageReloadHold';
 import { usePaletteOps } from '@/modules/command-palette';
 import { useTheme } from '@/shared/context/ThemeContext';
 import { useCodeEditorDocument } from '@/modules/code-editor/hooks/useCodeEditorDocument';
@@ -96,6 +97,8 @@ export default function CodeEditor({
     onUnsavedChangesChange?.(hasUnsavedChanges);
     return () => onUnsavedChangesChange?.(false);
   }, [hasUnsavedChanges, onUnsavedChangesChange]);
+
+  usePageReloadHold(hasUnsavedChanges);
 
   // The browser only shows its leave-page prompt while a listener is attached,
   // so one is registered for exactly as long as there is something to lose.

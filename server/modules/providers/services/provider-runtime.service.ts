@@ -75,6 +75,9 @@ export function createProviderRuntimeService(
     },
   });
 
+  // Runs and side questions whose promise has not settled.
+  let unsettledRuns = 0;
+
   const run = async (
     providerName: LLMProvider,
     command: string,
@@ -88,9 +91,11 @@ export function createProviderRuntimeService(
     // was aborted (Claude's only after the background work it waits for), so
     // the computer is kept awake for exactly that long.
     const releaseKeepAwake = dependencies.holdKeepAwake();
+    unsettledRuns += 1;
     try {
       return await provider.runtime.run(command, options, writer, createRuntimeContext(provider));
     } finally {
+      unsettledRuns -= 1;
       releaseKeepAwake();
     }
   };
@@ -134,6 +139,17 @@ export function createProviderRuntimeService(
         : !(runtime.listBackgroundWork?.() ?? []).some((entry) => entry.sessionId === sessionId);
     },
 
+    /**
+     * How many sessions a restart of the server would cut off: every run in
+     * progress, one waiting for an answer included, and sessions kept open only
+     * for background work. A run that also has background work counts once.
+     */
+    countLiveSessions(): number {
+      const withBackgroundWork = new Set(dependencies.listProviders().flatMap((provider) =>
+        (provider.runtime.listBackgroundWork?.() ?? []).map((entry) => entry.sessionId)));
+      return Math.max(unsettledRuns, withBackgroundWork.size);
+    },
+
     hasBackgroundWork(sessionId: string): boolean {
       return dependencies.listProviders().some((provider) =>
         (provider.runtime.listBackgroundWork?.() ?? []).some((entry) => entry.sessionId === sessionId));
@@ -156,6 +172,7 @@ export function createProviderRuntimeService(
       request: SideQuestionRequest,
       sink: SideQuestionSink,
     ): Promise<SideQuestionOutcome> {
+      unsettledRuns += 1;
       try {
         const provider = dependencies.resolveProvider(providerName);
         const context: ProviderRuntimeContext = {
@@ -171,6 +188,8 @@ export function createProviderRuntimeService(
         return { status: 'error', error: `Provider "${providerName}" has no side questions.`, answer: '' };
       } catch (error) {
         return { status: 'error', error: errorMessage(error), answer: '' };
+      } finally {
+        unsettledRuns -= 1;
       }
     },
   };

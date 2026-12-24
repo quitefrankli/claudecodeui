@@ -121,6 +121,8 @@ type SidebarContentProps = {
   onCreateProject: () => void;
   onCollapseSidebar: () => void;
   updateAvailable: boolean;
+  /** What the update under way is doing, or null when there is none. */
+  updateProgress: string | null;
   restartRequired: boolean;
   releaseInfo: ReleaseInfo | null;
   latestVersion: string | null;
@@ -168,6 +170,7 @@ export default function SidebarContent({
   onCreateProject,
   onCollapseSidebar,
   updateAvailable,
+  updateProgress,
   restartRequired,
   releaseInfo,
   latestVersion,
@@ -762,6 +765,7 @@ export default function SidebarContent({
       {!isRenamingOnMobile && (
         <SidebarFooter
           updateAvailable={updateAvailable}
+          updateProgress={updateProgress}
           restartRequired={restartRequired}
           releaseInfo={releaseInfo}
           latestVersion={latestVersion}

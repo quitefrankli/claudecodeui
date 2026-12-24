@@ -56,7 +56,9 @@ export const useVersionCheck = (owner: string, repo: string) => {
         // DB-backed actions may silently fail until it is.
         if (typeof data.version === 'string' && data.version.length > 0) {
           setRunningVersion(data.version);
-          setRestartRequired(data.version !== APP_VERSION);
+          // A server newer than this page is not waiting for a restart; the page
+          // is the old one, and reloads itself (useSelfUpdate).
+          setRestartRequired(data.version !== APP_VERSION && compareVersions(data.version, APP_VERSION) <= 0);
         }
       } catch {
         // Default to git / no restart hint on error
@@ -101,7 +103,8 @@ export const useVersionCheck = (owner: string, repo: string) => {
     };
 
     checkVersion();
-    const interval = setInterval(checkVersion, 5 * 60 * 1000); // Check every 5 minutes
+    // GitHub allows 60 of these an hour per address, shared by every open tab.
+    const interval = setInterval(checkVersion, 30 * 60 * 1000);
     return () => clearInterval(interval);
   }, [owner, repo]);
 
