@@ -21,6 +21,7 @@
     "chat": "Chat",
     "shell": "Shell",
     "files": "Files",
+    "map": "Map",
     "git": "Source Control",
     "tasks": "Tasks",
     "browser": "Browser",
@@ -347,6 +348,7 @@
     "navFiles": "Go to Files",
     "navShell": "Go to Shell",
     "navGit": "Go to Git",
+    "navMap": "Go to Map",
     "navTasks": "Go to Tasks",
     "gitFetch": "Git: Fetch",
     "gitPull": "Git: Pull",
@@ -431,5 +433,60 @@
     "taskRowNotLoaded": "Launched earlier in this conversation; click to load it",
     "taskOfAgent": "Launched by one of this session's agents"
   },
-  "cancel": "Cancel"
+  "cancel": "Cancel",
+  "sessionMap": {
+    "allProjects": "All projects",
+    "search": "Search sessions",
+    "searchHint": "Enter opens the first match",
+    "project": "Project",
+    "date": "Last active",
+    "anyTime": "Any time",
+    "lastDay": "Last 24 hours",
+    "lastWeek": "Last 7 days",
+    "lastMonth": "Last 30 days",
+    "status": {
+      "waiting": "Waiting for me",
+      "running": "Running",
+      "idle": "Idle"
+    },
+    "pulls": {
+      "title": "What pulls sessions together",
+      "project": "Same project",
+      "topic": "Similar topic",
+      "files": "Shared files",
+      "time": "Close in time",
+      "reset": "Reset"
+    },
+    "rearrange": "Rearrange",
+    "fit": "Fit to screen",
+    "canvasLabel": "Map of {{count}} sessions. Use the search field to open one with the keyboard.",
+    "loading": "Loading the map…",
+    "loadFailed": "The session map could not be loaded.",
+    "empty": "No sessions match these filters.",
+    "noSessions": "No sessions yet.",
+    "indexing": "Reading sessions: {{count}} left",
+    "topicsUnavailable": "Similar topics are unavailable: the topic model could not be loaded.",
+    "link": {
+      "fork": "Forked from the other session",
+      "subagent": "Subagent of this session",
+      "topic": "Similar topic ({{percent}}%)",
+      "files_one": "{{count}} shared file",
+      "files_other": "{{count}} shared files",
+      "moreFiles": "and {{count}} more"
+    },
+    "node": {
+      "messages_one": "{{count}} message",
+      "messages_other": "{{count}} messages",
+      "subagents_one": "{{count}} subagent",
+      "subagents_other": "{{count}} subagents"
+    },
+    "agentStatus": {
+      "running": "Running",
+      "completed": "Finished",
+      "failed": "Failed",
+      "stopped": "Stopped"
+    },
+    "openFullChat": "Open full chat",
+    "closeChat": "Close chat"
+  }
 }

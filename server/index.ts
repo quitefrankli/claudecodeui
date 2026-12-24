@@ -48,6 +48,7 @@ import {
     initializeScheduledMessageDispatcher,
     scheduledMessagesRoutes,
 } from './modules/scheduled-messages/index.js';
+import { sessionMapRoutes } from './modules/session-map/index.js';
 import browserUseRoutes from './modules/browser-use/browser-use.routes.js';
 import { assetsRoutes } from './modules/assets/index.js';
 import { fileTreeRoutes } from './modules/file-tree/index.js';
@@ -208,6 +209,7 @@ app.use('/api/browser-use', authenticateToken, parseAuthenticatedBody, browserUs
 
 // Unified provider MCP routes (protected)
 app.use('/api/providers', authenticateToken, parseAuthenticatedBody, providerRoutes);
+app.use('/api/session-map', authenticateToken, parseAuthenticatedBody, sessionMapRoutes);
 app.use('/api/scheduled-messages', authenticateToken, parseAuthenticatedBody, scheduledMessagesRoutes);
 
 // Agent API Routes (uses API key authentication)

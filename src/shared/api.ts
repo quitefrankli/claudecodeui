@@ -428,6 +428,8 @@ export const api = {
   },
 
   // Provider (coding agent) endpoints — models, capabilities, sessions, MCP, skills.
+  /** Every session the map shows and why they are linked; the server refreshes it in the background. */
+  sessionMap: () => get('/api/session-map'),
   providers: {
     capabilities: () => get('/api/providers/capabilities'),
     authStatus: (provider: string) =>

@@ -12,7 +12,8 @@ import WorkspaceTitle from '@/modules/project-workspace/WorkspaceTitle';
 type WorkspaceHeaderProps = {
   activeTab: AppTab;
   setActiveTab: Dispatch<SetStateAction<AppTab>>;
-  selectedProject: Project;
+  /** Null only on the map tab, which covers all projects. */
+  selectedProject: Project | null;
   selectedSession: ProjectSession | null;
   shouldShowTasksTab: boolean;
   shouldShowBrowserTab: boolean;

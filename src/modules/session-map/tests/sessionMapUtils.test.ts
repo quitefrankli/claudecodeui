@@ -1,0 +1,138 @@
+import { beforeEach, describe, expect, test } from 'vitest';
+
+import { buildGraph, filterSessions, getSessionStatus, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
+import {
+  createCollideForce, createProjectForce, getHull, getLinkStrength, readPositions, writePositions,
+} from '@/modules/session-map/utils/sessionMapLayout';
+import type { SessionMapGraphNode, SessionMapSession } from '@/shared/types';
+
+const session = (id: string, fields: Partial<SessionMapSession> = {}): SessionMapSession => ({
+  id, title: `Title ${id}`, provider: 'claude', projectId: 'p1', projectName: 'App', lastActivity: '2026-01-10T00:00:00Z',
+  messageCount: 4, isAwaitingAnswer: false, subagents: [], ...fields,
+});
+const node = (id: string, x: number, y: number, projectKey = 'p'): SessionMapGraphNode =>
+  ({ id, kind: 'session', sessionId: id, projectKey, radius: 8, x, y, vx: 0, vy: 0 });
+const build = (fields: Partial<Parameters<typeof buildGraph>[0]>) => buildGraph({
+  sessions: [], links: [], expandedSessionIds: new Set(), subagents: new Map(), positions: {}, cache: new Map(), ...fields,
+});
+
+beforeEach(() => localStorage.clear());
+
+test('unseen activity means waiting only once the session has stopped or asks something', () => {
+  const has = new Set(['a']);
+  const none = new Set<string>();
+  expect(getSessionStatus(session('a', { isAwaitingAnswer: true }), none, has)).toBe('waiting');
+  expect(getSessionStatus(session('a'), has, has)).toBe('running');
+  expect(getSessionStatus(session('a'), has, none)).toBe('waiting');
+  expect(getSessionStatus(session('a'), none, none)).toBe('idle');
+});
+
+test('search needs every word, in the title or the project', () => {
+  expect(matchesQuery(session('a', { title: 'Fix Login' }), 'login app')).toBe(true);
+  expect(matchesQuery(session('a', { title: 'Fix Login' }), 'login shop')).toBe(false);
+});
+
+test('filters combine project, status and age', () => {
+  const sessions = [
+    session('a'), session('b', { projectId: 'p2' }), session('c', { lastActivity: '2025-01-01T00:00:00Z' }), session('d', { lastActivity: null }),
+  ];
+  const now = Date.parse('2026-01-11T00:00:00Z');
+  const ids = (projectKey: string, maxAgeDays: number | null, statuses: Array<'running' | 'idle'> = ['running', 'idle']) =>
+    filterSessions(sessions, { projectKey, maxAgeDays, statuses: new Set(statuses) }, ({ id }) => (id === 'a' ? 'running' : 'idle'), now)
+      .map(({ id }) => id);
+  expect(ids('', null)).toEqual(['a', 'b', 'c', 'd']);
+  expect(ids('p1', 7)).toEqual(['a']);
+  expect(ids('', null, ['running'])).toEqual(['a']);
+});
+
+describe('buildGraph', () => {
+  test('remembered sessions are pinned, and a newcomer starts among its project', () => {
+    const { nodes } = build({
+      sessions: [session('a'), session('b'), session('new'), session('far', { projectId: 'p2' })],
+      positions: { a: [0, 0], b: [10, 20], far: [900, 900] },
+    });
+    expect(nodes[0]).toMatchObject({ x: 0, y: 0, fx: 0, fy: 0 });
+    expect(nodes[2]).toMatchObject({ x: 5, y: 10 });
+    expect(nodes[2].fx).toBeUndefined();
+  });
+
+  test('links to hidden sessions are dropped, and the originals stay untouched', () => {
+    const links = [
+      { source: 'a', target: 'b', kind: 'topic' as const, weight: 0.5 },
+      { source: 'a', target: 'hidden', kind: 'topic' as const, weight: 0.5 },
+    ];
+    const graph = build({ sessions: [session('a'), session('b')], links });
+    expect(graph.links).toEqual([links[0]]);
+    expect(graph.links[0]).not.toBe(links[0]);
+  });
+
+  test('an expanded session gets a child per subagent, nested ones under the agent that launched them', () => {
+    const agents = [
+      { id: 'x', name: 'X', status: 'running' as const },
+      { id: 'y', name: 'Y', status: 'running' as const, parentId: 'x' },
+    ];
+    const input = { sessions: [session('a')], subagents: new Map([['a', agents]]) };
+    expect(build(input).nodes).toHaveLength(1);
+    const { nodes, links } = build({ ...input, expandedSessionIds: new Set(['a']) });
+    expect(nodes.map(({ id }) => id)).toEqual(['a', 'a/x', 'a/y']);
+    expect(links.map(({ source, target }) => [source, target])).toEqual([['a', 'a/x'], ['a/x', 'a/y']]);
+  });
+
+  test('the same node object comes back, which is where the position lives', () => {
+    const cache = new Map<string, SessionMapGraphNode>();
+    const [first] = build({ sessions: [session('a')], cache }).nodes;
+    expect(build({ sessions: [session('a', { messageCount: 400 })], cache }).nodes[0]).toBe(first);
+  });
+});
+
+describe('layout', () => {
+  test('the sliders scale their own kind, and topics pull harder than files, files harder than time', () => {
+    const pulls = { project: 1, topic: 1, files: 1, time: 1 };
+    const strength = (kind: 'topic' | 'files' | 'time', override = {}) => getLinkStrength({ kind, weight: 0.5 }, { ...pulls, ...override });
+    expect(strength('topic')).toBeGreaterThan(strength('files'));
+    expect(strength('files')).toBeGreaterThan(strength('time'));
+    expect(strength('topic', { topic: 0 })).toBe(0);
+    expect(strength('files', { topic: 0 })).toBe(strength('files'));
+  });
+
+  test('the project pull draws members together and pushes overlapping projects apart', () => {
+    const together = [node('a', -100, 0), node('b', 100, 0)];
+    const force = createProjectForce(() => 1);
+    force.initialize(together);
+    force(1);
+    expect(together[0].vx!).toBeGreaterThan(0);
+    expect(together[1].vx!).toBeLessThan(0);
+
+    const apart = [node('a', -5, 0, 'p'), node('b', 5, 0, 'q')];
+    force.initialize(apart);
+    force(1);
+    expect(apart[0].vx!).toBeLessThan(0);
+    expect(apart[1].vx!).toBeGreaterThan(0);
+  });
+
+  test('overlapping circles separate, distant ones are left alone', () => {
+    const nodes = [node('a', 0, 0), node('b', 4, 0), node('c', 300, 0)];
+    const force = createCollideForce();
+    force.initialize(nodes);
+    force(1);
+    expect(nodes[0].vx!).toBeLessThan(0);
+    expect(nodes[1].vx!).toBeGreaterThan(0);
+    expect(nodes[2].vx).toBe(0);
+  });
+
+  test('the hull goes around the outside only', () => {
+    const corners = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }];
+    const hull = getHull([...corners, { x: 5, y: 5 }, { x: 5, y: 0 }]);
+    expect(hull).toHaveLength(4);
+    expect(hull).toEqual(expect.arrayContaining(corners));
+  });
+
+  test('positions survive a reload, and damaged storage is ignored', () => {
+    writePositions({ a: [1, 2] });
+    expect(readPositions()).toEqual({ a: [1, 2] });
+    localStorage.setItem('sessionMap.positions', '{"a":[1,2],"b":["x"],"c":null}');
+    expect(readPositions()).toEqual({ a: [1, 2] });
+    localStorage.setItem('sessionMap.positions', 'broken');
+    expect(readPositions()).toEqual({});
+  });
+});

@@ -14,6 +14,7 @@ function ProjectMainRegion({
   const {
     selectedProject,
     selectedSession,
+    attentionSessionIds,
     activeTab,
     setActiveTab,
     setSidebarOpen,
@@ -55,6 +56,7 @@ function ProjectMainRegion({
     <WorkspaceMain
       selectedProject={selectedProject}
       selectedSession={selectedSession}
+      attentionSessionIds={attentionSessionIds}
       routeSessionId={routeSessionId}
       activeTab={activeTab}
       setActiveTab={setActiveTab}

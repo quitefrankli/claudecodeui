@@ -286,6 +286,32 @@ CREATE TABLE IF NOT EXISTS session_pins (
 CREATE INDEX IF NOT EXISTS idx_session_pins_user_order ON session_pins(user_id, pin_id DESC);
 `;
 
+/**
+ * Database initialization and migrations create the Session Map's derived index.
+ *
+ * Every column is recomputed from the session's transcript, so rows can be
+ * dropped at any time. No conversation text is stored: \`topic_hash\` only
+ * tells whether the text the embedding was made from has changed.
+ */
+export const SESSION_MAP_INDEX_TABLE_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS session_map_index (
+    session_id TEXT PRIMARY KEY NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE ON UPDATE CASCADE,
+    -- Identity of the transcript and title these values were read from.
+    fingerprint TEXT NOT NULL,
+    message_count INTEGER NOT NULL DEFAULT 0,
+    -- JSON object of absolute file path to weight (edited 1, read less).
+    files TEXT NOT NULL DEFAULT '{}',
+    -- JSON array of the subagents the session started.
+    subagents TEXT NOT NULL DEFAULT '[]',
+    -- Hash of the text that describes the topic; empty when there is none.
+    topic_hash TEXT NOT NULL DEFAULT '',
+    -- The topic_hash the stored embedding belongs to; differs while outdated.
+    embedding_hash TEXT NOT NULL DEFAULT '',
+    embedding BLOB,
+    indexed_at INTEGER NOT NULL
+);
+`;
+
 export const INIT_SCHEMA_SQL = `
 -- Initialize authentication database
 PRAGMA foreign_keys = ON;

@@ -80,7 +80,7 @@ export type ProviderModelActions = {
 //----------------- PROJECTS AND SESSIONS ------------
 
 /** Identifies the workspace pane the user is looking at; plugin panes are namespaced by plugin id. */
-export type AppTab = 'chat' | 'files' | 'shell' | 'git' | 'tasks' | 'browser' | `plugin:${string}`;
+export type AppTab = 'chat' | 'files' | 'shell' | 'git' | 'map' | 'tasks' | 'browser' | `plugin:${string}`;
 
 /** A message queued to be sent to a session at a future time. */
 export type ScheduledMessage = {
@@ -2051,3 +2051,67 @@ type TaskStatus =
 
 /** A TaskMaster task's priority; high, medium and low are the known values and the string fallback tolerates anything else TaskMaster emits. */
 type TaskPriority = 'high' | 'medium' | 'low' | string;
+
+// ---------------------------
+
+//----------------- SESSION MAP ------------
+
+/** What a session is doing, as the map colours and filters it. `waiting` is a pending question or a finished, unseen answer. */
+export type SessionMapStatus = 'waiting' | 'running' | 'idle';
+
+/** One subagent of a mapped session. `parentId` names the agent that launched it when that is known. */
+export type SessionMapSubagent = { id: string; name: string; status: BackgroundTaskStatus; parentId?: string | null };
+
+/** One session as `GET /api/session-map` lists it. */
+export type SessionMapSession = {
+  id: string;
+  title: string;
+  provider: LLMProvider;
+  projectId: string | null;
+  projectName: string;
+  lastActivity: string | null;
+  messageCount: number;
+  /** Stopped on a question or permission request; other sessions wait for the user only once they have finished. */
+  isAwaitingAnswer: boolean;
+  subagents: SessionMapSubagent[];
+};
+
+/**
+ * Why two sessions belong together, `weight` 0-1 within its kind. `subagent` links are made by the map itself; the
+ * others come from the server, where only `files` links carry `files` (the strongest few) and `sharedFileCount`.
+ */
+export type SessionMapLink = {
+  source: string;
+  target: string;
+  kind: 'fork' | 'topic' | 'files' | 'time' | 'subagent';
+  weight: number;
+  files?: string[];
+  sharedFileCount?: number;
+};
+
+/** The whole answer of `GET /api/session-map`. */
+export type SessionMapData = {
+  nodes: SessionMapSession[];
+  links: SessionMapLink[];
+  indexing: { pending: number; topicsAvailable: boolean };
+};
+
+/** How strongly each reason pulls sessions together, 0 (off) to 2, as set with the map's sliders. */
+export type SessionMapPulls = Record<'project' | 'topic' | 'files' | 'time', number>;
+
+/** What the graph simulates: only identity and position, so that new titles or states never disturb the layout. */
+export type SessionMapGraphNode = {
+  id: string;
+  kind: 'session' | 'subagent';
+  /** The owning session; the node's own id for a session. */
+  sessionId: string;
+  projectKey: string;
+  radius: number;
+  x?: number;
+  y?: number;
+  vx?: number;
+  vy?: number;
+  /** Set while the node is pinned in place. */
+  fx?: number;
+  fy?: number;
+};

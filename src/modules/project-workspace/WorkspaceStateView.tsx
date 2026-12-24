@@ -1,16 +1,19 @@
-import { Folder } from 'lucide-react';
+import { Folder, Waypoints } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import MobileMenuButton from '@/modules/project-workspace/MobileMenuButton';
+import { Button } from '@/shared/ui';
 
 type WorkspaceStateViewProps = {
   mode: 'loading' | 'empty';
   isMobile: boolean;
   onMenuClick: () => void;
+  /** Opens the session map, the one view that works without a project. */
+  onOpenMap?: () => void;
 };
 
 /** Rendered by WorkspaceMain instead of the workspace while projects load or when none is selected. */
-export default function WorkspaceStateView({ mode, isMobile, onMenuClick }: WorkspaceStateViewProps) {
+export default function WorkspaceStateView({ mode, isMobile, onMenuClick, onOpenMap }: WorkspaceStateViewProps) {
   const { t } = useTranslation();
 
   const isLoading = mode === 'loading';
@@ -53,6 +56,12 @@ export default function WorkspaceStateView({ mode, isMobile, onMenuClick }: Work
                 <strong>{t('mainContent.tip')}:</strong> {isMobile ? t('mainContent.createProjectMobile') : t('mainContent.createProjectDesktop')}
               </p>
             </div>
+            {onOpenMap && (
+              <Button variant="outline" size="sm" className="mt-4" onClick={onOpenMap}>
+                <Waypoints className="h-4 w-4" />
+                {t('commandPalette.navMap')}
+              </Button>
+            )}
           </div>
         </div>
       )}

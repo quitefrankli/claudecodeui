@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, type Dispatch, type SetStateAction, useState } from 'react';
+import { Maximize2, X } from 'lucide-react';
+import React, { lazy, Suspense, useCallback, useEffect, useRef, type Dispatch, type SetStateAction, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { ChatInterface } from '@/modules/chat';
 import { FileTree } from '@/modules/file-tree';
@@ -10,15 +12,21 @@ import { usePaletteOpsRegister } from '@/modules/command-palette';
 import { TaskMasterPanel, useTaskMasterProjectSync, useTasksSettings } from '@/modules/task-master';
 import type { AppTab, DirectoryRevealRequest, Project, ProjectSession, SessionEstablishedContext, SessionNavigationOptions, SettingsMainTab } from '@/shared/types';
 import { useUiPreferences } from '@/shared/context/UiPreferencesContext';
+import { getSessionTitle } from '@/shared/utils';
 import { useFileOpenResolver } from '@/modules/project-workspace/hooks/useFileOpenResolver';
 import { EditorSidebar, useEditorSidebar } from '@/modules/code-editor';
 import WorkspaceHeader from '@/modules/project-workspace/WorkspaceHeader';
 import WorkspaceStateView from '@/modules/project-workspace/WorkspaceStateView';
 import WorkspaceErrorBoundary from '@/modules/project-workspace/WorkspaceErrorBoundary';
 
+// The graph library is only needed by those who open the map.
+const SessionMap = lazy(async () => ({ default: (await import('@/modules/session-map')).SessionMap }));
+
 type WorkspaceMainProps = {
   selectedProject: Project | null;
   selectedSession: ProjectSession | null;
+  /** Sessions waiting on the user, which the map marks. */
+  attentionSessionIds: ReadonlySet<string>;
   /** The session id the route names, so the composer never mistakes "not resolved yet" for "brand-new chat". */
   routeSessionId?: string | null;
   activeTab: AppTab;
@@ -43,10 +51,11 @@ type WorkspaceMainProps = {
   onRenameSession: (sessionId: string, summary: string) => Promise<boolean>;
 };
 
-/** Rendered by ProjectMainRegion to show the selected project's active tab: chat, files, shell, git, tasks, browser or a plugin. */
+/** Rendered by ProjectMainRegion to show the selected project's active tab: chat, files, shell, git, map, tasks, browser or a plugin. */
 function WorkspaceMain({
   selectedProject,
   selectedSession,
+  attentionSessionIds,
   routeSessionId = null,
   activeTab,
   setActiveTab,
@@ -65,6 +74,7 @@ function WorkspaceMain({
   onProjectsRefresh,
   onRenameSession,
 }: WorkspaceMainProps) {
+  const { t } = useTranslation();
   const preferences = useUiPreferences();
   const { showRawParameters, showThinking, sendByCtrlEnter } = preferences;
 
@@ -75,6 +85,9 @@ function WorkspaceMain({
   // The folder an in-chat `path/` reference asked to reveal. Held as an object
   // so that re-clicking the same folder is a new request the tree acts on.
   const [revealDirectory, setRevealDirectory] = useState<DirectoryRevealRequest | null>(null);
+
+  // Whether the map tab shows the selected session's chat beside the map.
+  const [isMapChatOpen, setIsMapChatOpen] = useState(false);
 
   const shouldShowTasksTab = Boolean(tasksEnabled && isTaskMasterInstalled);
   const shouldShowBrowserTab = browserUseEnabled;
@@ -111,6 +124,25 @@ function WorkspaceMain({
     }
   }, [shouldShowBrowserTab, activeTab, setActiveTab]);
 
+  // A session picked anywhere while the map is open, its sidebar included, opens beside it.
+  const selectedSessionId = selectedSession?.id ?? null;
+  const previousSessionIdRef = useRef(selectedSessionId);
+  useEffect(() => {
+    if (selectedSessionId && selectedSessionId !== previousSessionIdRef.current && activeTab === 'map') {
+      setIsMapChatOpen(true);
+    }
+    previousSessionIdRef.current = selectedSessionId;
+  }, [selectedSessionId, activeTab]);
+
+  const openSessionFromMap = useCallback((sessionId: string) => {
+    onNavigateToSession(sessionId);
+    if (isMobile) {
+      setActiveTab('chat');
+    } else {
+      setIsMapChatOpen(true);
+    }
+  }, [isMobile, onNavigateToSession, setActiveTab]);
+
   // Stable so React.memo(ChatInterface) can bail out: an inline arrow here made
   // every WorkspaceMain render re-render the whole chat tree, including during
   // an editor-divider drag.
@@ -143,9 +175,15 @@ function WorkspaceMain({
     return <WorkspaceStateView mode="loading" isMobile={isMobile} onMenuClick={onMenuClick} />;
   }
 
-  if (!selectedProject) {
-    return <WorkspaceStateView mode="empty" isMobile={isMobile} onMenuClick={onMenuClick} />;
+  const isMapTab = activeTab === 'map';
+
+  // The map covers every project, so it does not need one to be selected.
+  if (!selectedProject && !isMapTab) {
+    return <WorkspaceStateView mode="empty" isMobile={isMobile} onMenuClick={onMenuClick} onOpenMap={() => setActiveTab('map')} />;
   }
+
+  const isChatBesideMap = isMapTab && isMapChatOpen && !isMobile && selectedProject !== null && selectedSession !== null;
+  const isChatVisible = activeTab === 'chat' || isChatBesideMap;
 
   return (
     <div className="flex h-full flex-col">
@@ -162,32 +200,81 @@ function WorkspaceMain({
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className={`flex min-h-0 min-w-[200px] flex-col overflow-hidden ${editorExpanded ? 'hidden' : ''} flex-1`}>
-          <div className={`h-full ${activeTab === 'chat' ? 'block' : 'hidden'}`}>
-            <WorkspaceErrorBoundary showDetails>
-              <ChatInterface
-                isActive={activeTab === 'chat'}
-                selectedProject={selectedProject}
-                selectedSession={selectedSession}
-                routeSessionId={routeSessionId}
-                ws={ws}
-                sendMessage={sendMessage}
-                onFileOpen={handleFileOpen}
-                onNavigateToSession={onNavigateToSession}
-                onStartNewSession={onNewSession}
-                onSessionEstablished={onSessionEstablished}
-                onShowSettings={onShowSettings}
-                showRawParameters={showRawParameters}
-                showThinking={showThinking}
-                sendByCtrlEnter={sendByCtrlEnter}
-                externalMessageUpdate={externalMessageUpdate}
-                newSessionTrigger={newSessionTrigger}
-                onShowAllTasks={tasksEnabled ? showAllTasks : null}
-              />
-            </WorkspaceErrorBoundary>
-          </div>
+        <div className={`flex min-h-0 min-w-[200px] overflow-hidden ${isMapTab ? 'flex-row' : 'flex-col'} ${editorExpanded ? 'hidden' : ''} flex-1`}>
+          {/* The one chat instance: beside the map it is only moved with CSS, so its draft and scroll position survive. */}
+          {selectedProject && (
+            <div
+              className={isChatBesideMap
+                ? 'order-2 flex h-full w-[clamp(20rem,42%,44rem)] shrink-0 flex-col border-l border-border'
+                : `h-full ${isChatVisible ? 'block' : 'hidden'}`}
+            >
+              {isChatBesideMap && (
+                <div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-3 py-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">{getSessionTitle(selectedSession)}</div>
+                    <div className="truncate text-[11px] text-muted-foreground">{selectedProject.displayName}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('chat')}
+                    title={t('sessionMap.openFullChat')}
+                    aria-label={t('sessionMap.openFullChat')}
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsMapChatOpen(false)}
+                    title={t('sessionMap.closeChat')}
+                    aria-label={t('sessionMap.closeChat')}
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+              <div className={isChatBesideMap ? 'min-h-0 flex-1' : 'h-full'}>
+                <WorkspaceErrorBoundary showDetails>
+                  <ChatInterface
+                    isActive={isChatVisible}
+                    selectedProject={selectedProject}
+                    selectedSession={selectedSession}
+                    routeSessionId={routeSessionId}
+                    ws={ws}
+                    sendMessage={sendMessage}
+                    onFileOpen={handleFileOpen}
+                    onNavigateToSession={onNavigateToSession}
+                    onStartNewSession={onNewSession}
+                    onSessionEstablished={onSessionEstablished}
+                    onShowSettings={onShowSettings}
+                    showRawParameters={showRawParameters}
+                    showThinking={showThinking}
+                    sendByCtrlEnter={sendByCtrlEnter}
+                    externalMessageUpdate={externalMessageUpdate}
+                    newSessionTrigger={newSessionTrigger}
+                    onShowAllTasks={tasksEnabled ? showAllTasks : null}
+                  />
+                </WorkspaceErrorBoundary>
+              </div>
+            </div>
+          )}
 
-          {activeTab === 'files' && (
+          {isMapTab && (
+            <div className="h-full min-w-0 flex-1">
+              <WorkspaceErrorBoundary showDetails>
+                <Suspense fallback={null}>
+                  <SessionMap
+                    selectedSessionId={selectedSessionId}
+                    attentionSessionIds={attentionSessionIds}
+                    onOpenSession={openSessionFromMap}
+                  />
+                </Suspense>
+              </WorkspaceErrorBoundary>
+            </div>
+          )}
+
+          {activeTab === 'files' && selectedProject && (
             <div className="h-full overflow-hidden">
               <FileTree
                 selectedProject={selectedProject}
@@ -197,7 +284,7 @@ function WorkspaceMain({
             </div>
           )}
 
-          {activeTab === 'shell' && (
+          {activeTab === 'shell' && selectedProject && (
             <div className="h-full w-full overflow-hidden">
               <StandaloneShell
                 project={selectedProject}
@@ -208,7 +295,7 @@ function WorkspaceMain({
             </div>
           )}
 
-          {activeTab === 'git' && (
+          {activeTab === 'git' && selectedProject && (
             <div className="h-full overflow-hidden">
               <GitPanel
                 selectedProject={selectedProject}
@@ -228,7 +315,7 @@ function WorkspaceMain({
             </div>
           )}
 
-          {activeTab.startsWith('plugin:') && (
+          {activeTab.startsWith('plugin:') && selectedProject && (
             <div className="h-full overflow-hidden">
               <PluginTabContent
                 pluginName={activeTab.replace('plugin:', '')}
@@ -239,20 +326,22 @@ function WorkspaceMain({
           )}
         </div>
 
-        <EditorSidebar
-          editingFile={editingFile}
-          isMobile={isMobile}
-          editorExpanded={editorExpanded}
-          editorWidth={editorWidth}
-          hasManualWidth={hasManualWidth}
-          resizeHandleRef={resizeHandleRef}
-          onResizeStart={handleResizeStart}
-          onCloseEditor={handleCloseEditor}
-          onToggleEditorExpand={handleToggleEditorExpand}
-          onUnsavedChangesChange={handleUnsavedChangesChange}
-          projectPath={selectedProject.path}
-          fillSpace={activeTab === 'files'}
-        />
+        {selectedProject && (
+          <EditorSidebar
+            editingFile={editingFile}
+            isMobile={isMobile}
+            editorExpanded={editorExpanded}
+            editorWidth={editorWidth}
+            hasManualWidth={hasManualWidth}
+            resizeHandleRef={resizeHandleRef}
+            onResizeStart={handleResizeStart}
+            onCloseEditor={handleCloseEditor}
+            onToggleEditorExpand={handleToggleEditorExpand}
+            onUnsavedChangesChange={handleUnsavedChangesChange}
+            projectPath={selectedProject.path}
+            fillSpace={activeTab === 'files'}
+          />
+        )}
       </div>
     </div>
   );

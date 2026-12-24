@@ -388,7 +388,7 @@ const setSessionOrderInProject = (project: Project, positions: Record<string, nu
   sessionMeta: { ...project.sessionMeta, isManualOrder: positions !== null },
 });
 
-const VALID_TABS: Set<string> = new Set(['chat', 'files', 'shell', 'git', 'tasks', 'browser']);
+const VALID_TABS: Set<string> = new Set(['chat', 'files', 'shell', 'git', 'map', 'tasks', 'browser']);
 
 const isValidTab = (tab: string): tab is AppTab => {
   return VALID_TABS.has(tab) || tab.startsWith('plugin:');
@@ -1075,7 +1075,8 @@ export function useProjectsState({
       clearSessionAttention(session.id);
       setSelectedSession(session);
 
-      if (activeTab === 'tasks' || activeTab === 'browser') {
+      // On a phone the map has no room for a chat beside it.
+      if (activeTab === 'tasks' || activeTab === 'browser' || (activeTab === 'map' && isMobile)) {
         setActiveTab('chat');
       }
 
@@ -1375,6 +1376,7 @@ export function useProjectsState({
     projects,
     selectedProject,
     selectedSession,
+    attentionSessionIds,
     activeTab,
     sidebarOpen,
     isLoadingProjects,

@@ -16,6 +16,7 @@ type ProjectMainState = Pick<
   ProjectsState,
   | 'selectedProject'
   | 'selectedSession'
+  | 'attentionSessionIds'
   | 'activeTab'
   | 'setActiveTab'
   | 'setSidebarOpen'
@@ -92,6 +93,7 @@ export function ProjectsStateProvider({
     () => ({
       selectedProject: state.selectedProject,
       selectedSession: state.selectedSession,
+      attentionSessionIds: state.attentionSessionIds,
       activeTab: state.activeTab,
       setActiveTab: state.setActiveTab,
       setSidebarOpen: state.setSidebarOpen,
@@ -108,6 +110,7 @@ export function ProjectsStateProvider({
     }),
     [
       sessionId,
+      state.attentionSessionIds,
       state.activeTab,
       state.externalMessageUpdate,
       state.handleNewSession,

@@ -1949,3 +1949,52 @@ export type CliApplication = {
 export type SandboxCommandService = {
   execute(argumentsList: string[]): Promise<number>;
 };
+
+// ---------------------------
+
+//----------------- SESSION MAP ------------
+
+/** One subagent as the Session Map stores and lists it; enough to draw a child node. */
+export type SessionMapSubagent = { id: string; name: string; status: SubagentInfo['status'] };
+
+/**
+ * What the Session Map derives from one transcript.
+ *
+ * `files` maps absolute paths to how strongly the session touched them (0-1).
+ * `embedding` is a unit-length vector, null until one was made, and belongs to
+ * `embeddingHash`; it is out of date whenever that differs from `topicHash`.
+ */
+export type SessionMapIndexEntry = {
+  sessionId: string;
+  fingerprint: string;
+  messageCount: number;
+  files: Record<string, number>;
+  subagents: SessionMapSubagent[];
+  topicHash: string;
+  embeddingHash: string;
+  embedding: Float32Array | null;
+  indexedAt: number;
+};
+
+/**
+ * Why two sessions are connected. `fork` points from the source to the fork;
+ * the others have no direction. `weight` is 0-1 within its kind. Only `files`
+ * links carry `files`: the strongest shared paths, for the hover text.
+ */
+export type SessionMapLink = {
+  source: string;
+  target: string;
+  kind: 'fork' | 'topic' | 'files' | 'time';
+  weight: number;
+  files?: string[];
+  sharedFileCount?: number;
+};
+
+/**
+ * Turns the topic texts of one session into a single unit vector. Rejects when
+ * the model cannot be loaded or downloaded, which leaves the map without topic
+ * links but otherwise working.
+ */
+export type SessionMapEmbedder = (chunks: string[]) => Promise<Float32Array>;
+
+// ---------------------------

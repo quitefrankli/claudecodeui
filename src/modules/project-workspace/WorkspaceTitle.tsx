@@ -8,7 +8,8 @@ import { useSessionTitleRename } from '@/modules/project-workspace/hooks/useSess
 
 type WorkspaceTitleProps = {
   activeTab: AppTab;
-  selectedProject: Project;
+  /** Null only on the map tab, which covers all projects. */
+  selectedProject: Project | null;
   selectedSession: ProjectSession | null;
   shouldShowTasksTab: boolean;
   /** Persists a new title for a session; resolves false when the backend refuses it. */
@@ -26,6 +27,10 @@ function getTabTitle(activeTab: AppTab, shouldShowTasksTab: boolean, t: (key: st
 
   if (activeTab === 'git') {
     return t('tabs.git');
+  }
+
+  if (activeTab === 'map') {
+    return t('tabs.map');
   }
 
   if (activeTab === 'tasks' && shouldShowTasksTab) {
@@ -113,19 +118,19 @@ export default function WorkspaceTitle({
                 {sessionTitle}
               </h2>
             )}
-            <div className="truncate text-[11px] leading-tight text-muted-foreground">{selectedProject.displayName}</div>
+            <div className="truncate text-[11px] leading-tight text-muted-foreground">{selectedProject?.displayName}</div>
           </div>
         ) : showChatNewSession ? (
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold leading-tight text-foreground">{t('mainContent.newSession')}</h2>
-            <div className="truncate text-xs leading-tight text-muted-foreground">{selectedProject.displayName}</div>
+            <div className="truncate text-xs leading-tight text-muted-foreground">{selectedProject?.displayName}</div>
           </div>
         ) : (
           <div className="min-w-0">
             <h2 className="truncate text-sm font-semibold leading-tight text-foreground">
               {getTabTitle(activeTab, shouldShowTasksTab, t, pluginDisplayName)}
             </h2>
-            <div className="truncate text-[11px] leading-tight text-muted-foreground">{selectedProject.displayName}</div>
+            <div className="truncate text-[11px] leading-tight text-muted-foreground">{activeTab === 'map' ? t('sessionMap.allProjects') : selectedProject?.displayName}</div>
           </div>
         )}
       </div>
