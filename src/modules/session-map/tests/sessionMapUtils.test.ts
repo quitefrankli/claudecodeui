@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, test } from 'vitest';
 
-import { buildGraph, filterSessions, getSessionStatus, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
+import { assignProjectColors, buildGraph, filterSessions, getSessionStatus, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
+import { getFontStep, layoutCircleLabel } from '@/modules/session-map/utils/sessionMapLabel';
 import {
   createCollideForce, createProjectForce, getHull, getLinkStrength, readPositions, writePositions,
 } from '@/modules/session-map/utils/sessionMapLayout';
 import type { SessionMapGraphNode, SessionMapSession } from '@/shared/types';
 
 const session = (id: string, fields: Partial<SessionMapSession> = {}): SessionMapSession => ({
-  id, title: `Title ${id}`, provider: 'claude', projectId: 'p1', projectName: 'App', lastActivity: '2026-01-10T00:00:00Z',
+  id, title: `Title ${id}`, provider: 'claude', projectId: 'p1', projectName: 'App', createdAt: null, lastActivity: '2026-01-10T00:00:00Z',
   messageCount: 4, isAwaitingAnswer: false, subagents: [], ...fields,
 });
 const node = (id: string, x: number, y: number, projectKey = 'p'): SessionMapGraphNode =>
@@ -43,6 +44,51 @@ test('filters combine project, status and age', () => {
   expect(ids('', null)).toEqual(['a', 'b', 'c', 'd']);
   expect(ids('p1', 7)).toEqual(['a']);
   expect(ids('', null, ['running'])).toEqual(['a']);
+});
+
+test('a new project never changes the colours of the others', () => {
+  const old = [
+    session('a', { projectId: 'z', createdAt: '2026-01-01' }),
+    session('b', { projectId: 'm', createdAt: '2026-01-02' }),
+  ];
+  const before = assignProjectColors(old);
+  const after = assignProjectColors([session('c', { projectId: 'a', createdAt: '2026-01-03' }), ...old]);
+  expect(after.get('z')).toBe(before.get('z'));
+  expect(after.get('m')).toBe(before.get('m'));
+  expect(new Set(after.values()).size).toBe(3);
+});
+
+describe('layoutCircleLabel', () => {
+  // Every character half as wide as the font is high.
+  const measure = (text: string) => text.length * 0.5;
+  const fits = ({ fontSize, lines }: ReturnType<typeof layoutCircleLabel>) => lines.every(({ text, y }) =>
+    Math.hypot(measure(text) * fontSize / 2, Math.abs(y) + fontSize / 2) <= 1);
+
+  test('wraps whole words, larger when there is less to say', () => {
+    const short = layoutCircleLabel('/login', measure);
+    const long = layoutCircleLabel('Check local Nabicat debugging', measure);
+    expect(short.lines.map(({ text }) => text)).toEqual(['/login']);
+    expect(long.lines.map(({ text }) => text).join(' ')).toBe('Check local Nabicat debugging');
+    expect(short.fontSize).toBeGreaterThan(long.fontSize);
+    expect(fits(short) && fits(long)).toBe(true);
+  });
+
+  test('a larger minimum cuts the end, not a word at the start', () => {
+    const label = layoutCircleLabel('Investigate empty search results', measure, 0.31);
+    expect(label.lines[0].text).toMatch(/^Inv/);
+    expect(label.lines.slice(0, -1).some(({ text }) => text.includes('…'))).toBe(false);
+    expect(fits(label)).toBe(true);
+    expect(getFontStep(0.29)).toBe(0.31);
+    expect(getFontStep(0.5)).toBeNull();
+  });
+
+  test('cuts off what cannot fit, long titles and long words alike', () => {
+    for (const title of ['word '.repeat(60), 'x'.repeat(80), `see ${'y'.repeat(80)} now`]) {
+      const label = layoutCircleLabel(title, measure);
+      expect(label.lines.some(({ text }) => text.endsWith('…'))).toBe(true);
+      expect(fits(label)).toBe(true);
+    }
+  });
 });
 
 describe('buildGraph', () => {
@@ -130,9 +176,9 @@ describe('layout', () => {
   test('positions survive a reload, and damaged storage is ignored', () => {
     writePositions({ a: [1, 2] });
     expect(readPositions()).toEqual({ a: [1, 2] });
-    localStorage.setItem('sessionMap.positions', '{"a":[1,2],"b":["x"],"c":null}');
+    localStorage.setItem('sessionMap.layout', '{"a":[1,2],"b":["x"],"c":null}');
     expect(readPositions()).toEqual({ a: [1, 2] });
-    localStorage.setItem('sessionMap.positions', 'broken');
+    localStorage.setItem('sessionMap.layout', 'broken');
     expect(readPositions()).toEqual({});
   });
 });

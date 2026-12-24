@@ -457,6 +457,7 @@
       "time": "Close in time",
       "reset": "Reset"
     },
+    "related": "Close to",
     "rearrange": "Rearrange",
     "fit": "Fit to screen",
     "canvasLabel": "Map of {{count}} sessions. Use the search field to open one with the keyboard.",
@@ -467,12 +468,11 @@
     "indexing": "Reading sessions: {{count}} left",
     "topicsUnavailable": "Similar topics are unavailable: the topic model could not be loaded.",
     "link": {
-      "fork": "Forked from the other session",
-      "subagent": "Subagent of this session",
+      "fork": "Fork",
+      "subagent": "Subagent",
       "topic": "Similar topic ({{percent}}%)",
       "files_one": "{{count}} shared file",
-      "files_other": "{{count}} shared files",
-      "moreFiles": "and {{count}} more"
+      "files_other": "{{count}} shared files"
     },
     "node": {
       "messages_one": "{{count}} message",

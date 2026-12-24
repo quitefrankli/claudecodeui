@@ -2069,6 +2069,7 @@ export type SessionMapSession = {
   provider: LLMProvider;
   projectId: string | null;
   projectName: string;
+  createdAt: string | null;
   lastActivity: string | null;
   messageCount: number;
   /** Stopped on a question or permission request; other sessions wait for the user only once they have finished. */

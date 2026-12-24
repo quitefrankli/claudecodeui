@@ -3,7 +3,7 @@ import type { SessionMapGraphNode, SessionMapLink, SessionMapPulls } from '@/sha
 type Point = { x: number; y: number };
 type Force = ((alpha: number) => void) & { initialize: (nodes: SessionMapGraphNode[]) => void };
 
-const POSITIONS_KEY = 'sessionMap.positions';
+const POSITIONS_KEY = 'sessionMap.layout';
 const NODE_GAP = 9;
 const PROJECT_GAP = 50;
 

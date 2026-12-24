@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import ForceGraph2D, { type ForceGraphMethods } from 'react-force-graph-2d';
 
 import { SessionMapTooltip } from '@/modules/session-map/SessionMapTooltip';
-import { buildGraph, getProjectKey, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
+import { buildGraph, findRelatedSessions, getProjectKey, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
+import { getFontStep, layoutCircleLabel, type CircleLabel } from '@/modules/session-map/utils/sessionMapLabel';
 import {
   createCollideForce,
   createProjectForce,
@@ -38,6 +39,8 @@ type SessionMapGraphProps = {
   /** The sessions that pass the filters. */
   sessions: SessionMapSession[];
   links: SessionMapLink[];
+  /** Fill colour per project key; every one is dark enough for white text. */
+  projectColors: ReadonlyMap<string, string>;
   getStatus: (session: SessionMapSession) => SessionMapStatus;
   subagents: ReadonlyMap<string, SessionMapSubagent[]>;
   expandedSessionIds: ReadonlySet<string>;
@@ -50,37 +53,50 @@ type SessionMapGraphProps = {
   onToggleSubagents: (sessionId: string) => void;
 };
 
-// Status is also drawn as a shape (a mark, a ring), so colour is never the only sign.
+// Fill says which project; state is a ring plus a mark, so colour is never the only sign of it.
 // Regions and halos match the app's --muted and --background, which a canvas cannot read.
 const PALETTES = {
   light: {
     region: '#ebe9e4', regionLabel: '#64748b', text: '#1e293b', halo: '#f7f6f3', strongLine: '#475569',
-    faintLine: 'rgba(100,116,139,0.38)', dimLine: 'rgba(100,116,139,0.08)', activeLine: '#2563eb', selected: '#2563eb', badge: '#475569', badgeText: '#ffffff',
-    waiting: '#d97706', running: '#15803d', idle: '#94a3b8', completed: '#94a3b8', failed: '#dc2626', stopped: '#64748b',
+    dimLine: 'rgba(100,116,139,0.08)', activeLine: '#2563eb', selected: '#2563eb', badge: '#475569', badgeText: '#ffffff',
+    waiting: '#d97706', running: '#15803d', completed: '#64748b', failed: '#dc2626', stopped: '#92400e',
   },
   dark: {
     region: '#222224', regionLabel: '#94a3b8', text: '#e2e8f0', halo: '#141414', strongLine: '#cbd5e1',
-    faintLine: 'rgba(148,163,184,0.32)', dimLine: 'rgba(148,163,184,0.07)', activeLine: '#60a5fa', selected: '#60a5fa', badge: '#cbd5e1', badgeText: '#0b0f19',
-    waiting: '#d97706', running: '#16a34a', idle: '#64748b', completed: '#64748b', failed: '#ef4444', stopped: '#475569',
+    dimLine: 'rgba(148,163,184,0.07)', activeLine: '#60a5fa', selected: '#60a5fa', badge: '#cbd5e1', badgeText: '#0b0f19',
+    waiting: '#d97706', running: '#16a34a', completed: '#64748b', failed: '#dc2626', stopped: '#92400e',
   },
-} satisfies Record<string, Record<SessionMapStatus | BackgroundTaskStatus | string, string>>;
+} satisfies Record<string, Record<BackgroundTaskStatus | string, string>>;
 
 const FONT_FAMILY = 'system-ui, sans-serif';
-const REGION_PADDING = 18;
+const REGION_PADDING = 12;
 const FIT_PADDING = 50;
-/** Zoomed in this far, every session shows its title. */
-const TITLE_SCALE = 1.5;
+/** Text in a bubble smaller than this on screen is left out. */
+const MIN_READABLE_PX = 7;
+/** How much of the project's colour its region takes on. */
+const REGION_TINT = 0.14;
+const DEFAULT_COLOR = '#475569';
 const MAX_FIT_SCALE = 2.4;
 const MAX_TITLE_LENGTH = 32;
+
+/** Opaque on purpose: a region is filled and outlined, and see-through colour would double where they overlap. */
+function mixColors(base: string, tint: string, amount: number): string {
+  const read = (color: string) => [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
+  const tintChannels = read(tint);
+  return `rgb(${read(base).map((channel, index) => Math.round(channel + (tintChannels[index] - channel) * amount)).join(',')})`;
+}
+
+/** Only these lines are drawn; the other links just pull. */
+const isParentLink = (link: GraphLink): boolean => link.kind === 'fork' || link.kind === 'subagent';
 
 const getLinkEndId = (end: string | SessionMapGraphNode): string => (typeof end === 'object' ? end.id : end);
 
 /** The badge sits on the upper right edge; it grows as the map shrinks, but never covers its node. */
 function getBadge(node: SessionMapGraphNode, scale: number) {
   return {
-    x: node.x! + node.radius * 0.8,
-    y: node.y! - node.radius * 0.8,
-    radius: Math.min(Math.max(4.5, 7 / scale), Math.max(4.5, node.radius * 0.7)),
+    x: node.x! + node.radius * 0.75,
+    y: node.y! - node.radius * 0.75,
+    radius: Math.min(Math.max(5, 7 / scale), node.radius * 0.45),
   };
 }
 
@@ -105,6 +121,7 @@ function drawText(context: CanvasRenderingContext2D, text: string, x: number, y:
 export function SessionMapGraph({
   sessions,
   links,
+  projectColors,
   getStatus,
   subagents,
   expandedSessionIds,
@@ -127,6 +144,8 @@ export function SessionMapGraph({
   const pointerRef = useRef({ x: 0, y: 0 });
   const pressedAtRef = useRef({ x: 0, y: 0 });
   const pullsRef = useRef(pulls);
+  // Wrapping a title takes many measurements, and every frame needs it.
+  const labelCacheRef = useRef(new Map<string, CircleLabel>());
   const nodeCacheRef = useRef(new Map<string, SessionMapGraphNode>());
   const positionsRef = useRef<Record<string, [number, number]> | null>(null);
   positionsRef.current ??= readPositions();
@@ -174,11 +193,15 @@ export function SessionMapGraph({
       return;
     }
     graph.d3Force('center', null);
-    graph.d3Force('charge')?.strength(-45).distanceMax(220);
+    graph.d3Force('charge')?.strength(-90).distanceMax(300);
     graph.d3Force('project', createProjectForce(() => pullsRef.current.project) as never);
     graph.d3Force('collide', createCollideForce() as never);
     graph.d3Force('link')
-      ?.distance((link: GraphLink) => (link.kind === 'subagent' ? 26 : 55))
+      ?.distance((link: GraphLink) => {
+        // Between edges, not centres. Both ends are nodes by the time the simulation asks.
+        const radii = (link.source as SessionMapGraphNode).radius + (link.target as SessionMapGraphNode).radius;
+        return radii + (link.kind === 'subagent' ? 12 : 30);
+      })
       .strength((link: GraphLink) => getLinkStrength(link, pullsRef.current));
   }, [isReady]);
 
@@ -242,46 +265,76 @@ export function SessionMapGraph({
     return () => clearTimeout(timer);
   }, [selectedSessionId, isReady, size, fit]);
 
-  const savePositions = (nodes: SessionMapGraphNode[]) => {
-    for (const node of nodes) {
-      if (node.kind === 'session' && node.x !== undefined && node.y !== undefined) {
-        node.fx = node.x;
-        node.fy = node.y;
-        positionsRef.current![node.id] = [Math.round(node.x), Math.round(node.y)];
+  const pin = (node: SessionMapGraphNode, isRemembered: boolean) => {
+    if (node.kind !== 'session' || node.x === undefined || node.y === undefined) {
+      return;
+    }
+    node.fx = node.x;
+    node.fy = node.y;
+    if (isRemembered) {
+      positionsRef.current![node.id] = [Math.round(node.x), Math.round(node.y)];
+    }
+  };
+
+  // A project makes room while subagents are unfolded in it, and returns to its remembered places afterwards.
+  const openProjectKeys = useMemo(
+    () => new Set(sessions.filter(({ id }) => expandedSessionIds.has(id)).map(getProjectKey)),
+    [sessions, expandedSessionIds],
+  );
+  const openProjectsRef = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const previous = openProjectsRef.current;
+    openProjectsRef.current = openProjectKeys;
+    for (const node of nodeCacheRef.current.values()) {
+      const position = positionsRef.current?.[node.id];
+      if (openProjectKeys.has(node.projectKey)) {
+        node.fx = undefined;
+        node.fy = undefined;
+      } else if (previous.has(node.projectKey) && node.kind === 'session' && position) {
+        [node.x, node.y] = position;
+        [node.fx, node.fy] = position;
       }
     }
-    writePositions(positionsRef.current!);
-  };
+  }, [openProjectKeys]);
 
   const handleEngineStop = () => {
     if (isFollowingRef.current) {
       fit(0);
     }
     if (!isIndexing) {
-      savePositions(graphData.nodes);
+      for (const node of graphData.nodes) {
+        pin(node, !openProjectKeys.has(node.projectKey));
+      }
+      writePositions(positionsRef.current!);
     }
   };
 
   const drawRegions = useCallback((context: CanvasRenderingContext2D, scale: number) => {
-    const regions = new Map<string, { name: string; points: Array<{ x: number; y: number }> }>();
+    const regions = new Map<string, { name: string; color: string; points: Array<{ x: number; y: number }> }>();
     for (const node of graphData.nodes) {
       const session = sessionsById.get(node.id);
       if (!session || node.x === undefined || node.y === undefined) {
         continue;
       }
-      const region = regions.get(getProjectKey(session)) ?? { name: session.projectName, points: [] };
-      // Two points per node, so that a lone session still has an outline.
-      region.points.push({ x: node.x - node.radius, y: node.y }, { x: node.x + node.radius, y: node.y });
+      const region = regions.get(getProjectKey(session)) ?? {
+        name: session.projectName,
+        color: mixColors(palette.region, projectColors.get(getProjectKey(session)) ?? DEFAULT_COLOR, REGION_TINT),
+        points: [],
+      };
+      for (let corner = 0; corner < 8; corner += 1) {
+        const angle = (corner * Math.PI) / 4;
+        region.points.push({ x: node.x + Math.cos(angle) * node.radius, y: node.y + Math.sin(angle) * node.radius });
+      }
       regions.set(getProjectKey(session), region);
     }
     context.lineJoin = 'round';
     context.lineCap = 'round';
-    for (const { points } of regions.values()) {
+    for (const { color, points } of regions.values()) {
       context.beginPath();
       getHull(points).forEach(({ x, y }, index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
       context.closePath();
-      context.fillStyle = palette.region;
-      context.strokeStyle = palette.region;
+      context.fillStyle = color;
+      context.strokeStyle = color;
       context.lineWidth = REGION_PADDING * 2;
       context.fill();
       context.stroke();
@@ -295,7 +348,25 @@ export function SessionMapGraph({
       const top = Math.min(...points.map(({ y }) => y)) - REGION_PADDING - 2 / scale;
       drawText(context, name, (Math.min(...xs) + Math.max(...xs)) / 2, top, palette.regionLabel, palette.halo);
     }
-  }, [graphData, sessionsById, palette]);
+  }, [graphData, sessionsById, palette, projectColors]);
+
+  /** The title as it fits the bubble at this zoom, or null when it would be too small to read. */
+  const getLabel = useCallback((
+    context: CanvasRenderingContext2D, title: string, radius: number, scale: number,
+  ): CircleLabel | null => {
+    const minFontSize = getFontStep(MIN_READABLE_PX / (radius * scale));
+    if (minFontSize === null) {
+      return null;
+    }
+    const key = `${minFontSize} ${title}`;
+    let label = labelCacheRef.current.get(key);
+    if (!label) {
+      context.font = `500 100px ${FONT_FAMILY}`;
+      label = layoutCircleLabel(title, (text) => context.measureText(text).width / 100, minFontSize);
+      labelCacheRef.current.set(key, label);
+    }
+    return label;
+  }, []);
 
   const hoveredNodeId = hovered?.node?.id;
   const drawNode = useCallback((node: SessionMapGraphNode, context: CanvasRenderingContext2D, scale: number) => {
@@ -312,18 +383,37 @@ export function SessionMapGraph({
     const agent = agentsByNodeId.get(node.id);
     const status = agent?.status ?? getStatus(owner);
     const isSelected = node.id === selectedSessionId;
-    fillCircle(context, x, y, node.radius, palette[status]);
-    if (status === 'running' || isSelected) {
-      context.beginPath();
-      context.arc(x, y, node.radius + 3, 0, 2 * Math.PI);
-      context.lineWidth = isSelected ? 2.5 : 1.5;
-      context.strokeStyle = isSelected ? palette.selected : palette.running;
-      context.stroke();
-    }
-    if (status === 'waiting') {
-      context.font = `700 ${node.radius * 1.5}px ${FONT_FAMILY}`;
+    fillCircle(context, x, y, node.radius, agent
+      ? palette[agent.status]
+      : projectColors.get(node.projectKey) ?? DEFAULT_COLOR);
+
+    const label = getLabel(context, agent?.name ?? owner.title, node.radius, scale);
+    if (label) {
+      context.font = `500 ${label.fontSize * node.radius}px ${FONT_FAMILY}`;
       context.textBaseline = 'middle';
-      drawText(context, '!', x, y + node.radius * 0.1, '#ffffff');
+      for (const line of label.lines) {
+        drawText(context, line.text, x, y + line.y * node.radius, '#ffffff');
+      }
+    }
+
+    const drawRing = (distance: number, color: string) => {
+      context.beginPath();
+      context.arc(x, y, node.radius + distance, 0, 2 * Math.PI);
+      context.lineWidth = 3;
+      context.strokeStyle = color;
+      context.stroke();
+    };
+    if (!agent && status !== 'idle') {
+      drawRing(3.5, palette[status]);
+      const mark = getBadge(node, scale);
+      const markX = 2 * x - mark.x;
+      fillCircle(context, markX, mark.y, mark.radius, palette[status]);
+      context.font = `700 ${mark.radius * 1.4}px ${FONT_FAMILY}`;
+      context.textBaseline = 'middle';
+      drawText(context, status === 'waiting' ? '!' : '▶', markX, mark.y + mark.radius * 0.08, '#ffffff');
+    }
+    if (isSelected) {
+      drawRing(status === 'idle' ? 3.5 : 7.5, palette.selected);
     }
 
     const count = node.kind === 'session' ? subagents.get(node.id)?.length ?? 0 : 0;
@@ -336,14 +426,10 @@ export function SessionMapGraph({
       drawText(context, count > 99 ? '99+' : String(count), badge.x, badge.y + badge.radius * 0.08, palette.badgeText);
     }
     context.globalAlpha = 1;
-  }, [sessionsById, agentsByNodeId, subagents, getStatus, selectedSessionId, query, palette]);
+  }, [sessionsById, agentsByNodeId, subagents, getStatus, selectedSessionId, query, palette, projectColors, getLabel]);
 
-  // After all nodes, so that no title disappears behind a neighbour.
+  // Below the bubble, only for what matters now and only while its own text is too small to read.
   const drawTitles = useCallback((context: CanvasRenderingContext2D, scale: number) => {
-    context.font = `${11 / scale}px ${FONT_FAMILY}`;
-    context.textAlign = 'center';
-    context.textBaseline = 'top';
-    context.lineWidth = 3 / scale;
     const titles = graphData.nodes.flatMap((node) => {
       const owner = sessionsById.get(node.sessionId);
       if (!owner || node.x === undefined || node.y === undefined) {
@@ -353,28 +439,40 @@ export function SessionMapGraph({
       const status = agent ? 'idle' : getStatus(owner);
       const isPointedAt = node.id === hoveredNodeId || node.id === selectedSessionId;
       const isFound = Boolean(query) && matchesQuery(owner, query);
-      const isShown = isPointedAt || (query ? isFound : status !== 'idle' || scale >= TITLE_SCALE);
+      const isShown = isPointedAt || (query ? isFound : status !== 'idle');
       const priority = isPointedAt ? 0 : status === 'waiting' ? 1 : status === 'running' ? 2 : 3;
       const title = agent?.name ?? owner.title;
-      return isShown ? [{
+      return isShown && !getLabel(context, title, node.radius, scale) ? [{
         text: title.length > MAX_TITLE_LENGTH ? `${title.slice(0, MAX_TITLE_LENGTH - 1)}…` : title,
         x: node.x,
-        y: node.y + node.radius + 4 + 1 / scale,
+        y: node.y + node.radius + 5 + 3 / scale,
         priority,
+        border: isPointedAt || status === 'idle' ? palette.selected : palette[status],
       }] : [];
     }).sort((a, b) => a.priority - b.priority);
 
+    context.font = `${11 / scale}px ${FONT_FAMILY}`;
+    context.textAlign = 'center';
+    context.textBaseline = 'top';
     // Two titles on top of each other are both unreadable: the more important one stays.
     const taken: Array<{ left: number; right: number; y: number }> = [];
-    for (const { text, x, y } of titles) {
-      const half = context.measureText(text).width / 2;
-      if (taken.some((other) => x - half < other.right && x + half > other.left && Math.abs(y - other.y) < 13 / scale)) {
+    for (const { text, x, y, border } of titles) {
+      const half = context.measureText(text).width / 2 + 5 / scale;
+      if (taken.some((other) => x - half < other.right && x + half > other.left && Math.abs(y - other.y) < 18 / scale)) {
         continue;
       }
       taken.push({ left: x - half, right: x + half, y });
-      drawText(context, text, x, y, palette.text, palette.halo);
+      // A tag in the colour of its bubble's ring, so that it cannot be taken for a neighbour's.
+      context.beginPath();
+      context.roundRect(x - half, y, half * 2, 17 / scale, 4 / scale);
+      context.fillStyle = palette.halo;
+      context.fill();
+      context.lineWidth = 1.5 / scale;
+      context.strokeStyle = border;
+      context.stroke();
+      drawText(context, text, x, y + 3.5 / scale, palette.text);
     }
-  }, [graphData, sessionsById, agentsByNodeId, getStatus, selectedSessionId, hoveredNodeId, query, palette]);
+  }, [graphData, sessionsById, agentsByNodeId, getStatus, selectedSessionId, hoveredNodeId, query, palette, getLabel]);
 
   const paintNodeArea = useCallback((
     node: SessionMapGraphNode, color: string, context: CanvasRenderingContext2D, scale: number,
@@ -399,7 +497,7 @@ export function SessionMapGraph({
     if (query && !isFound(link.source) && !isFound(link.target)) {
       return palette.dimLine;
     }
-    return link.kind === 'fork' || link.kind === 'subagent' ? palette.strongLine : palette.faintLine;
+    return palette.strongLine;
   }, [isHighlighted, palette, query, sessionsById]);
 
   const trackPointer = (event: { clientX: number; clientY: number }) => {
@@ -440,21 +538,21 @@ export function SessionMapGraph({
           status={getStatus(session)}
           agent={agentsByNodeId.get(hovered.node.id)}
           subagentCount={subagents.get(session.id)?.length ?? 0}
+          related={findRelatedSessions(session.id, links, sessionsById)}
         />
       );
     }
     if (!hovered?.link) {
       return null;
     }
-    const sourceId = getLinkEndId(hovered.link.source);
-    const targetId = getLinkEndId(hovered.link.target);
-    // Lines between the same two sessions lie on top of each other, so name every reason.
-    const reasons = graphData.links.filter((link) => {
-      const ends = [getLinkEndId(link.source), getLinkEndId(link.target)];
-      return link.kind !== 'time' && ends.includes(sourceId) && ends.includes(targetId);
-    });
     const getName = (id: string) => sessionsById.get(id)?.title ?? agentsByNodeId.get(id)?.name ?? '';
-    return <SessionMapTooltip reasons={reasons} sourceName={getName(sourceId)} targetName={getName(targetId)} />;
+    return (
+      <SessionMapTooltip
+        parentLink={hovered.link.kind}
+        sourceName={getName(getLinkEndId(hovered.link.source))}
+        targetName={getName(getLinkEndId(hovered.link.target))}
+      />
+    );
   };
   const tooltip = describeHovered();
 
@@ -483,21 +581,26 @@ export function SessionMapGraph({
           onEngineStop={handleEngineStop}
           onRenderFramePre={drawRegions}
           onRenderFramePost={drawTitles}
+          // Tells the library the real size, which it needs to end arrows at the edge.
+          nodeRelSize={1}
+          nodeVal={(node) => node.radius ** 2}
           nodeLabel=""
           nodeCanvasObject={drawNode}
           nodePointerAreaPaint={paintNodeArea}
           linkLabel=""
-          linkVisibility={(link) => link.kind !== 'time'}
+          linkVisibility={isParentLink}
           linkColor={getLinkColor}
-          linkWidth={(link) => (link.kind === 'fork' || link.kind === 'subagent' ? 1.8 : 0.6 + link.weight * 1.4)}
-          linkLineDash={(link) => (link.kind === 'files' ? [3, 3] : null)}
-          linkDirectionalArrowLength={(link) => (link.kind === 'fork' ? 8 : link.kind === 'subagent' ? 5 : 0)}
+          linkWidth={2}
+          linkDirectionalArrowLength={8}
           linkDirectionalArrowRelPos={1}
           linkDirectionalArrowColor={getLinkColor}
           linkHoverPrecision={6}
           onNodeClick={handleNodeClick}
           onNodeHover={(node) => setHovered(node ? { node, ...pointerRef.current } : null)}
-          onNodeDragEnd={(node) => savePositions([node])}
+          onNodeDragEnd={(node) => {
+            pin(node, true);
+            writePositions(positionsRef.current!);
+          }}
           onLinkHover={(link) => setHovered(link ? { link, ...pointerRef.current } : null)}
           onLinkClick={(link, event) => {
             trackPointer(event);

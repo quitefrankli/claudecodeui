@@ -11,7 +11,8 @@ import type { SessionMapData, SessionMapGraphNode, SessionMapLink, SessionMapSes
 type GraphProps = {
   graphData: { nodes: SessionMapGraphNode[]; links: SessionMapLink[] };
   onNodeClick: (node: SessionMapGraphNode, event: { clientX: number; clientY: number }) => void;
-  onLinkHover: (link: SessionMapLink | null) => void;
+  onNodeHover: (node: SessionMapGraphNode | null) => void;
+  linkVisibility: (link: Pick<SessionMapLink, 'kind'>) => boolean;
   onEngineStop: () => void;
 };
 const graph = vi.hoisted(() => ({ props: null as unknown }));
@@ -41,7 +42,7 @@ vi.mock('@/shared/context/SessionProtectionContext', () => ({ useBusySessionIdSe
 vi.mock('@/shared/context/ThemeContext', () => ({ useTheme: () => ({ isDarkMode: false }) }));
 
 const session = (id: string, fields: Partial<SessionMapSession> = {}): SessionMapSession => ({
-  id, title: `Title ${id}`, provider: 'codex', projectId: 'p1', projectName: 'App', lastActivity: '2026-01-10T00:00:00Z',
+  id, title: `Title ${id}`, provider: 'codex', projectId: 'p1', projectName: 'App', createdAt: null, lastActivity: '2026-01-10T00:00:00Z',
   messageCount: 4, isAwaitingAnswer: false, subagents: [], ...fields,
 });
 const MAP: SessionMapData = {
@@ -103,20 +104,46 @@ test('clicking a node opens it, clicking its badge unfolds the subagents instead
   act(() => graphProps().onNodeClick(quiet, { clientX: 100, clientY: 100 }));
   expect(onOpenSession).toHaveBeenCalledWith('quiet');
 
-  const edge = quiet.radius * 0.8;
+  const edge = quiet.radius * 0.75;
   act(() => graphProps().onNodeClick(quiet, { clientX: 100 + edge, clientY: 100 - edge }));
   expect(onOpenSession).toHaveBeenCalledTimes(1);
   expect(nodeIds()).toEqual(['busy', 'asking', 'quiet', 'quiet/x']);
 });
 
-test('hovering a line gives every reason the two sessions are linked', async () => {
+test('unfolding subagents makes room only for a while', async () => {
   await renderMap();
-  act(() => graphProps().onLinkHover(graphProps().graphData.links[0]));
+  const [busy, asking, quiet] = graphProps().graphData.nodes;
+  [busy, asking, quiet].forEach((node, index) => Object.assign(node, { x: index * 100, y: 0 }));
+  act(() => graphProps().onEngineStop());
+  const saved = localStorage.getItem('sessionMap.layout');
+  const clickBadge = () => act(() => graphProps().onNodeClick(quiet, {
+    clientX: quiet.x! + quiet.radius * 0.75, clientY: quiet.y! - quiet.radius * 0.75,
+  }));
+
+  clickBadge();
+  expect([busy.fx, asking.fx, quiet.fx]).toEqual([undefined, 100, undefined]);
+  busy.x = -40;
+  act(() => graphProps().onEngineStop());
+  expect(localStorage.getItem('sessionMap.layout')).toBe(saved);
+
+  clickBadge();
+  expect([busy.x, busy.fx]).toEqual([0, 0]);
+});
+
+test('only forks and subagents have a line', async () => {
+  await renderMap();
+  const kinds = ['fork', 'subagent', 'topic', 'files', 'time'] as const;
+  expect(kinds.filter((kind) => graphProps().linkVisibility({ kind }))).toEqual(['fork', 'subagent']);
+});
+
+test('hovering a session tells what it sits close to and why', async () => {
+  await renderMap();
+  act(() => graphProps().onNodeHover(graphProps().graphData.nodes[0]));
   const tooltip = screen.getByRole('tooltip').textContent;
+  expect(tooltip).toContain('Close to');
+  expect(tooltip).toContain('Title quiet');
   expect(tooltip).toContain('Similar topic (72%)');
-  expect(tooltip).toContain('3 shared files');
-  expect(tooltip).toContain('…/src/deep/login.ts');
-  expect(tooltip).toContain('and 2 more');
+  expect(tooltip).toContain('3 shared files: login.ts');
 });
 
 test('Enter in the search field opens the first match', async () => {
@@ -133,7 +160,7 @@ test('the settled layout is remembered, but not while sessions are still being r
   expect(screen.getByText('Reading sessions: 2 left')).toBeTruthy();
   graphProps().graphData.nodes.forEach((node, index) => Object.assign(node, { x: index, y: index }));
   act(() => graphProps().onEngineStop());
-  expect(localStorage.getItem('sessionMap.positions')).toBeNull();
+  expect(localStorage.getItem('sessionMap.layout')).toBeNull();
 });
 
 test('a settled layout is saved and pinned, and moving a slider loosens it', async () => {
@@ -141,7 +168,7 @@ test('a settled layout is saved and pinned, and moving a slider loosens it', asy
   const { nodes } = graphProps().graphData;
   nodes.forEach((node, index) => Object.assign(node, { x: index, y: index }));
   act(() => graphProps().onEngineStop());
-  expect(JSON.parse(localStorage.getItem('sessionMap.positions')!)).toEqual({ busy: [0, 0], asking: [1, 1], quiet: [2, 2] });
+  expect(JSON.parse(localStorage.getItem('sessionMap.layout')!)).toEqual({ busy: [0, 0], asking: [1, 1], quiet: [2, 2] });
   expect(nodes[1].fx).toBe(1);
 
   fireEvent.click(screen.getByRole('button', { name: 'What pulls sessions together' }));

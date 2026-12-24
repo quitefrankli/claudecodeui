@@ -6,7 +6,13 @@ import type {
   SessionMapSubagent,
 } from '@/shared/types';
 
-const SUBAGENT_RADIUS = 4;
+const SUBAGENT_RADIUS = 16;
+const MAX_RELATED = 3;
+// White text reads on all of these. Greens and ambers are left out: they mean running and waiting.
+const PROJECT_COLORS = [
+  '#2563eb', '#be185d', '#0f766e', '#7c3aed', '#a34a28', '#0369a1',
+  '#a21caf', '#475569', '#4338ca', '#9f1239', '#0e7490', '#6b5b45',
+];
 
 /** Used by the map to group sessions; sessions without a project still group by its name. */
 export const getProjectKey = (session: SessionMapSession): string => session.projectId ?? session.projectName;
@@ -55,8 +61,50 @@ export function filterSessions(
   });
 }
 
-/** Area grows with the messages, and stops before a marathon session covers its neighbours. */
-const getSessionRadius = (messageCount: number): number => 5 + Math.min(15, Math.sqrt(messageCount) * 0.8);
+/**
+ * Used by the map for its bubbles and regions. Projects take colours in the
+ * order they appeared, so a new project never recolours the others; past the
+ * last colour they repeat, and the region's name tells them apart.
+ */
+export function assignProjectColors(sessions: SessionMapSession[]): Map<string, string> {
+  const firstSeen = new Map<string, string>();
+  for (const session of sessions) {
+    const key = getProjectKey(session);
+    const created = session.createdAt ?? '9999';
+    if (created < (firstSeen.get(key) ?? '~')) {
+      firstSeen.set(key, created);
+    }
+  }
+  return new Map([...firstSeen]
+    .sort(([keyA, a], [keyB, b]) => a.localeCompare(b) || keyA.localeCompare(keyB))
+    .map(([key], index) => [key, PROJECT_COLORS[index % PROJECT_COLORS.length]]));
+}
+
+/** Used by the map graph's tooltip: the visible sessions this one is pulled to most, and every reason why. */
+export function findRelatedSessions(
+  sessionId: string,
+  links: SessionMapLink[],
+  sessionsById: ReadonlyMap<string, SessionMapSession>,
+): Array<{ id: string; title: string; reasons: SessionMapLink[] }> {
+  const related = new Map<string, { id: string; title: string; reasons: SessionMapLink[] }>();
+  for (const link of links) {
+    if ((link.kind !== 'topic' && link.kind !== 'files') || (link.source !== sessionId && link.target !== sessionId)) {
+      continue;
+    }
+    const id = link.source === sessionId ? link.target : link.source;
+    const session = sessionsById.get(id);
+    if (session) {
+      const entry = related.get(id) ?? { id, title: session.title, reasons: [] };
+      entry.reasons.push(link);
+      related.set(id, entry);
+    }
+  }
+  const getTotal = (reasons: SessionMapLink[]) => reasons.reduce((sum, { weight }) => sum + weight, 0);
+  return [...related.values()].sort((a, b) => getTotal(b.reasons) - getTotal(a.reasons)).slice(0, MAX_RELATED);
+}
+
+/** Big enough to hold a title, growing with the messages up to a limit, so a marathon session leaves room for others. */
+const getSessionRadius = (messageCount: number): number => 18 + Math.min(20, Math.sqrt(messageCount));
 
 /**
  * Used by the map graph to turn sessions into what the simulation moves. Nodes
@@ -109,7 +157,7 @@ export function buildGraph(input: {
       let child = input.cache.get(id);
       if (!child) {
         const angle = (index / agents.length) * 2 * Math.PI;
-        const distance = node.radius + 20;
+        const distance = node.radius + SUBAGENT_RADIUS + 12;
         child = {
           id,
           kind: 'subagent',

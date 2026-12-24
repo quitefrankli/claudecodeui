@@ -32,17 +32,11 @@ const AGES = [
   { days: 7, labelKey: 'sessionMap.lastWeek' },
   { days: 30, labelKey: 'sessionMap.lastMonth' },
 ];
-// The same colours and shapes the canvas draws, which makes these buttons its legend.
+// The same colours and marks the canvas draws, which makes these buttons its legend.
 const STATUS_CLASS: Record<SessionMapStatus, string> = {
   waiting: 'bg-[#d97706]',
-  running: 'bg-[#15803d] ring-1 ring-[#15803d] ring-offset-1 ring-offset-background dark:bg-[#16a34a] dark:ring-[#16a34a]',
-  idle: 'bg-[#94a3b8] dark:bg-[#64748b]',
-};
-const LINE_CLASS: Record<keyof SessionMapPulls, string> = {
-  project: 'h-3 rounded-full bg-muted',
-  topic: 'border-t border-muted-foreground',
-  files: 'border-t border-dashed border-muted-foreground',
-  time: '',
+  running: 'bg-[#15803d] dark:bg-[#16a34a]',
+  idle: 'border border-muted-foreground',
 };
 const SELECT_CLASS = 'h-8 min-w-0 max-w-44 rounded-md border border-border bg-background px-2 text-xs text-foreground';
 
@@ -115,9 +109,9 @@ export function SessionMapToolbar({
           >
             <span
               aria-hidden="true"
-              className={cn('flex h-3 w-3 items-center justify-center rounded-full text-[9px] font-bold text-white', STATUS_CLASS[status])}
+              className={cn('flex h-3 w-3 items-center justify-center rounded-full text-[8px] font-bold text-white', STATUS_CLASS[status])}
             >
-              {status === 'waiting' && '!'}
+              {status === 'waiting' ? '!' : status === 'running' && '▶'}
             </span>
             {t(`sessionMap.status.${status}`)}
             <span className="tabular-nums text-muted-foreground">{statusCounts[status]}</span>
@@ -150,7 +144,6 @@ export function SessionMapToolbar({
           {PULL_KINDS.map((kind) => (
             <label key={kind} className="block">
               <span className="flex items-center gap-2">
-                <span aria-hidden="true" className={cn('w-5', LINE_CLASS[kind])} />
                 {t(`sessionMap.pulls.${kind}`)}
                 <span className="ml-auto tabular-nums text-muted-foreground">{Math.round(pulls[kind] * 100)}%</span>
               </span>

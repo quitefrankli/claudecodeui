@@ -5,7 +5,7 @@ import { useLiveSubagents } from '@/modules/session-map/hooks/useLiveSubagents';
 import { useSessionMapData } from '@/modules/session-map/hooks/useSessionMapData';
 import { SessionMapGraph } from '@/modules/session-map/SessionMapGraph';
 import { SessionMapToolbar } from '@/modules/session-map/SessionMapToolbar';
-import { filterSessions, getProjectKey, getSessionStatus, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
+import { assignProjectColors, filterSessions, getProjectKey, getSessionStatus, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
 import { useBusySessionIdSet } from '@/shared/context/SessionProtectionContext';
 import type { SessionMapPulls, SessionMapSession, SessionMapStatus } from '@/shared/types';
 
@@ -69,6 +69,7 @@ export function SessionMap({ selectedSessionId, attentionSessionIds, onOpenSessi
   const projects = useMemo(() => [...new Map((data?.nodes ?? []).map((session) => [getProjectKey(session), session.projectName]))]
     .map(([key, name]) => ({ key, name }))
     .sort((a, b) => a.name.localeCompare(b.name)), [data]);
+  const projectColors = useMemo(() => assignProjectColors(data?.nodes ?? []), [data]);
   const statusCounts = useMemo(() => {
     const counts: Record<SessionMapStatus, number> = { waiting: 0, running: 0, idle: 0 };
     for (const session of data?.nodes ?? []) {
@@ -139,6 +140,7 @@ export function SessionMap({ selectedSessionId, attentionSessionIds, onOpenSessi
           <SessionMapGraph
             sessions={sessions}
             links={data.links}
+            projectColors={projectColors}
             getStatus={getStatus}
             subagents={subagents}
             expandedSessionIds={expandedSessionIds}

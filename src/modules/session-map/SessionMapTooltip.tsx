@@ -9,48 +9,30 @@ type SessionMapTooltipProps =
     /** Set when the pointer is on one of the session's subagents instead. */
     agent?: SessionMapSubagent;
     subagentCount: number;
-    reasons?: undefined;
+    /** The sessions it sits close to, and why. */
+    related: Array<{ id: string; title: string; reasons: SessionMapLink[] }>;
+    parentLink?: undefined;
   }
-  | {
-    reasons: Array<Pick<SessionMapLink, 'kind' | 'weight' | 'files' | 'sharedFileCount'>>;
-    sourceName: string;
-    targetName: string;
-  };
+  | { parentLink: SessionMapLink['kind']; sourceName: string; targetName: string };
 
-/** The end of a path is what tells files apart. */
-const shortenPath = (filePath: string): string => {
-  const parts = filePath.split('/').filter(Boolean);
-  return parts.length > 3 ? `…/${parts.slice(-3).join('/')}` : filePath;
-};
+const getFileName = (filePath: string): string => filePath.slice(filePath.lastIndexOf('/') + 1);
 
 /** Rendered by SessionMapGraph beside the pointer: what a node is, or why a line exists. */
 export function SessionMapTooltip(props: SessionMapTooltipProps) {
   const { t, i18n } = useTranslation();
 
-  if (props.reasons) {
+  if (props.parentLink) {
     return (
-      <div className="space-y-1.5">
-        <div className="font-medium">{props.sourceName} ↔ {props.targetName}</div>
-        {props.reasons.map(({ kind, weight, files = [], sharedFileCount = files.length }) => (
-          <div key={kind} className="text-muted-foreground">
-            {kind === 'files' ? t('sessionMap.link.files', { count: sharedFileCount })
-              : kind === 'topic' ? t('sessionMap.link.topic', { percent: Math.round(weight * 100) })
-                : kind === 'fork' ? t('sessionMap.link.fork') : t('sessionMap.link.subagent')}
-            {files.length > 0 && (
-              <ul className="mt-0.5 font-mono text-[11px]">
-                {files.map((file) => <li key={file} className="truncate">{shortenPath(file)}</li>)}
-                {sharedFileCount > files.length && (
-                  <li>{t('sessionMap.link.moreFiles', { count: sharedFileCount - files.length })}</li>
-                )}
-              </ul>
-            )}
-          </div>
-        ))}
+      <div className="space-y-0.5">
+        <div className="font-medium">{props.sourceName} → {props.targetName}</div>
+        <div className="text-muted-foreground">
+          {t(props.parentLink === 'fork' ? 'sessionMap.link.fork' : 'sessionMap.link.subagent')}
+        </div>
       </div>
     );
   }
 
-  const { session, status, agent, subagentCount } = props;
+  const { session, status, agent, subagentCount, related } = props;
   return (
     <div className="space-y-0.5">
       <div className="font-medium">{agent?.name ?? session.title}</div>
@@ -64,6 +46,23 @@ export function SessionMapTooltip(props: SessionMapTooltipProps) {
           {t('sessionMap.node.messages', { count: session.messageCount })}
           {subagentCount > 0 && ` · ${t('sessionMap.node.subagents', { count: subagentCount })}`}
           {session.lastActivity && ` · ${new Date(session.lastActivity).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })}`}
+        </div>
+      )}
+      {!agent && related.length > 0 && (
+        <div className="space-y-1 pt-1.5">
+          <div className="font-medium">{t('sessionMap.related')}</div>
+          {related.map(({ id, title, reasons }) => (
+            <div key={id}>
+              <div className="truncate">{title}</div>
+              {reasons.map(({ kind, weight, files = [], sharedFileCount = files.length }) => (
+                <div key={kind} className="truncate text-muted-foreground">
+                  {kind === 'topic'
+                    ? t('sessionMap.link.topic', { percent: Math.round(weight * 100) })
+                    : `${t('sessionMap.link.files', { count: sharedFileCount })}: ${files.slice(0, 2).map(getFileName).join(', ')}`}
+                </div>
+              ))}
+            </div>
+          ))}
         </div>
       )}
     </div>
