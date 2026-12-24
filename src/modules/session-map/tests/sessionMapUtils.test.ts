@@ -4,7 +4,7 @@ import { AGE_STEPS, getAgeFade, getContrast, mixColors } from '@/modules/session
 import { assignProjectColors, buildGraph, filterSessions, getSessionStatus, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
 import { getFontStep, layoutCircleLabel } from '@/modules/session-map/utils/sessionMapLabel';
 import {
-  createCollideForce, createProjectForce, getHull, getLinkStrength, placeProjects, readPositions, writePositions,
+  createCollideForce, createProjectForce, findProjectAt, getHull, getLinkStrength, placeProjects, readPositions, writePositions,
 } from '@/modules/session-map/utils/sessionMapLayout';
 import type { SessionMapGraphNode, SessionMapSession } from '@/shared/types';
 
@@ -146,6 +146,26 @@ describe('buildGraph', () => {
     expect(links.map(({ source, target }) => [source, target])).toEqual([['a', 'a/x'], ['a/x', 'a/y']]);
   });
 
+  test('unfolded subagents take free places near their session, and a new one after it moved', () => {
+    const agents = Array.from({ length: 12 }, (_, index) => ({ id: `${index}`, name: 'X', status: 'running' as const }));
+    const cache = new Map<string, SessionMapGraphNode>();
+    const input = {
+      sessions: [session('a'), session('b'), session('c', { projectId: 'p2' })],
+      positions: { a: [0, 0], b: [60, 0], c: [0, 120] } as Record<string, [number, number]>,
+      subagents: new Map([['a', agents]]), expandedSessionIds: new Set(['a']), cache,
+    };
+    const { nodes } = build(input);
+    expect(nodes).toHaveLength(15);
+    nodes.forEach((first, index) => nodes.slice(index + 1).forEach((second) => {
+      expect(Math.hypot(first.x! - second.x!, first.y! - second.y!)).toBeGreaterThan(first.radius + second.radius);
+    }));
+    expect(nodes.slice(3).every(({ x, fx }) => fx === x)).toBe(true);
+
+    build({ ...input, expandedSessionIds: new Set() });
+    Object.assign(cache.get('a')!, { x: 5000, fx: 5000 });
+    expect(build(input).nodes[3].x!).toBeGreaterThan(4800);
+  });
+
   test('the same node object comes back, which is where the position lives', () => {
     const cache = new Map<string, SessionMapGraphNode>();
     const [first] = build({ sessions: [session('a')], cache }).nodes;
@@ -193,6 +213,18 @@ describe('layout', () => {
     const hull = getHull([...corners, { x: 5, y: 5 }, { x: 5, y: 0 }]);
     expect(hull).toHaveLength(4);
     expect(hull).toEqual(expect.arrayContaining(corners));
+  });
+
+  test('a project is found by its region, the padding around it and its name; the topmost one wins', () => {
+    const square = (projectKey: string, left: number) => ({
+      projectKey,
+      hull: [{ x: left, y: 0 }, { x: left + 100, y: 0 }, { x: left + 100, y: 100 }, { x: left, y: 100 }],
+      label: { left: left + 30, right: left + 70, top: -40, bottom: -25 },
+    });
+    const regions = [square('a', 0), square('b', 90)];
+    const at = (x: number, y: number) => findProjectAt(regions, { x, y }, 10);
+    expect([at(50, 50), at(-8, 50), at(50, -30), at(95, 50)]).toEqual(['a', 'a', 'a', 'b']);
+    expect([at(-12, 50), at(50, -18), at(20, -30)]).toEqual([null, null, null]);
   });
 
   test('positions survive a reload, and damaged storage is ignored', () => {

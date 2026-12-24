@@ -67,6 +67,24 @@ test('lists agents as a tree and jobs, running only while something says so', as
   });
 });
 
+test('forked agents, whose transcripts repeat the launches before them, hang from their launcher', async () => {
+  await withSession(async (files) => {
+    const write = async (id: string, toolUseId: string, content: string) => {
+      await writeFile(path.join(files.subagentDirectory, `agent-${id}.jsonl`), content);
+      await writeFile(path.join(files.subagentDirectory, `agent-${id}.meta.json`), JSON.stringify({ toolUseId, agentType: 'fork', description: id }));
+    };
+    const own = call('t1', 'Agent', { description: 'outer', prompt: 'p' }, 1);
+    // Launched in one go, so each copy holds both launches. The ids sort before the launcher's.
+    const pair = call('f1', 'Agent', { description: 'a-fork' }, 5) + call('f2', 'Agent', { description: 'b-fork' }, 5);
+    await write('outer', 't1', own + pair);
+    await write('a-fork', 'f1', own + pair);
+    await write('b-fork', 'f2', own + pair);
+    await rm(path.join(files.subagentDirectory, 'agent-inner.jsonl'));
+    const { agents } = await readClaudeAgentMap(files, IDLE);
+    assert.deepEqual(agents.map(({ id, parentId }) => [id, parentId]).sort(), [['a-fork', 'outer'], ['b-fork', 'outer'], ['outer', null]]);
+  });
+});
+
 test('picks up what is appended, also when a line arrives in two parts', async () => {
   await withSession(async (files) => {
     await readClaudeAgentMap(files, IDLE);

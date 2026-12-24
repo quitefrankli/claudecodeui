@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { forwardRef, useImperativeHandle } from 'react';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import '@/modules/i18n';
 import { SessionMap } from '@/modules/session-map';
@@ -15,6 +15,9 @@ type GraphProps = {
   onNodeHover: (node: SessionMapGraphNode | null) => void;
   linkVisibility: (link: Pick<SessionMapLink, 'kind'>) => boolean;
   onEngineStop: () => void;
+  onNodeDrag: (node: SessionMapGraphNode, translate: { x: number; y: number }) => void;
+  onRenderFramePre: (context: unknown, scale: number) => void;
+  enablePanInteraction: (event: MouseEvent) => boolean;
 };
 const graph = vi.hoisted(() => ({ props: null as unknown }));
 const graphProps = () => graph.props as GraphProps;
@@ -34,7 +37,7 @@ vi.mock('react-force-graph-2d', () => ({
         screen2GraphCoords: (x: number, y: number) => ({ x, y }),
       };
     });
-    return null;
+    return <canvas data-testid="map" />;
   }),
 }));
 
@@ -112,10 +115,11 @@ test('clicking a node opens it, clicking its badge unfolds the subagents instead
   expect(nodeIds()).toEqual(['busy', 'asking', 'quiet', 'quiet/x']);
 });
 
-test('unfolding subagents makes room only for a while', async () => {
+test('unfolding subagents moves nothing, and they come along when their session is dragged', async () => {
   await renderMap();
-  const [busy, asking, quiet] = graphProps().graphData.nodes;
-  [busy, asking, quiet].forEach((node, index) => Object.assign(node, { x: index * 100, y: 0 }));
+  const sessions = graphProps().graphData.nodes;
+  const [busy, asking, quiet] = sessions;
+  sessions.forEach((node, index) => Object.assign(node, { x: index * 100, y: 0 }));
   act(() => graphProps().onEngineStop());
   const saved = localStorage.getItem('sessionMap.layout.2');
   const clickBadge = () => act(() => graphProps().onNodeClick(quiet, {
@@ -123,13 +127,15 @@ test('unfolding subagents makes room only for a while', async () => {
   }));
 
   clickBadge();
-  expect([busy.fx, asking.fx, quiet.fx]).toEqual([undefined, 100, undefined]);
-  busy.x = -40;
   act(() => graphProps().onEngineStop());
+  expect([busy.fx, asking.fx, quiet.fx]).toEqual([0, 100, 200]);
   expect(localStorage.getItem('sessionMap.layout.2')).toBe(saved);
+  const agent = graphProps().graphData.nodes[3];
+  expect(agent.fx).toBe(agent.x);
 
-  clickBadge();
-  expect([busy.x, busy.fx]).toEqual([0, 0]);
+  const { x, y } = agent;
+  act(() => graphProps().onNodeDrag(quiet, { x: 30, y: -10 }));
+  expect([agent.x, agent.fy]).toEqual([x! + 30, y! - 10]);
 });
 
 test('only forks and subagents have a line', async () => {
@@ -212,4 +218,76 @@ test('the age setting decides which sessions are old, and the date filter follow
   expect(ids()).toEqual(['a', 'b', 'c']);
   expect(ages()).toEqual(['Any time', 'Last 24 hours', 'Last 7 days', 'Last 30 days']);
   resetUserPreferences();
+});
+
+describe('dragging a project', () => {
+  // jsdom's pointer events carry no coordinates.
+  const point = (target: EventTarget, type: string, clientX: number, clientY: number, pointerType = 'mouse', pointerId = 1) => act(() => {
+    const event = new MouseEvent(type, { bubbles: true, clientX, clientY, buttons: 1 });
+    target.dispatchEvent(Object.assign(event, { pointerType, pointerId }));
+  });
+  const stored = () => JSON.parse(localStorage.getItem('sessionMap.layout.2')!);
+
+  /** App has a session at (0, 0) and one at (100, 0); Shop has one at (400, 0). */
+  async function renderPlacedMap() {
+    // An old session of App, remembered but not on the map.
+    localStorage.setItem('sessionMap.layout.2', JSON.stringify({ old: [50, 50] }));
+    await renderMap({ ...MAP, nodes: [...MAP.nodes, session('old', { lastActivity: '2020-01-01T00:00:00Z' })] });
+    const [busy, asking, quiet] = graphProps().graphData.nodes;
+    Object.assign(busy, { x: 0, y: 0 });
+    Object.assign(quiet, { x: 100, y: 0 });
+    Object.assign(asking, { x: 400, y: 0 });
+    act(() => graphProps().onEngineStop());
+    const context = new Proxy({}, { get: (_, key) => (key === 'measureText' ? () => ({ width: 20 }) : () => undefined), set: () => true });
+    act(() => graphProps().onRenderFramePre(context, 1));
+    return { busy, asking, quiet, canvas: screen.getByTestId('map') };
+  }
+
+  test('its region takes all its sessions along, the hidden ones too', async () => {
+    const { busy, asking, quiet, canvas } = await renderPlacedMap();
+    point(canvas, 'pointerdown', 50, 0);
+    expect(graphProps().enablePanInteraction(new MouseEvent('mousedown'))).toBe(false);
+    point(canvas, 'pointermove', 80, 40);
+    point(canvas, 'pointermove', 60, 200);
+    expect([busy.x, busy.y, busy.fx, quiet.x, quiet.fy, asking.x, asking.y]).toEqual([10, 200, 10, 110, 200, 400, 0]);
+    point(canvas, 'pointerup', 60, 200);
+    expect(stored()).toEqual({ busy: [10, 200], quiet: [110, 200], asking: [400, 0], old: [60, 250] });
+
+    point(canvas, 'pointermove', 0, 0);
+    expect(busy.x).toBe(10);
+    expect(graphProps().enablePanInteraction(new MouseEvent('mousedown'))).toBe(true);
+  });
+
+  test('a bubble, the empty map and a mere click do not move it', async () => {
+    const { busy, canvas } = await renderPlacedMap();
+    for (const [x, y] of [[0, 0], [250, 0]]) {
+      point(canvas, 'pointerdown', x, y);
+      expect(graphProps().enablePanInteraction(new MouseEvent('mousedown'))).toBe(true);
+      point(canvas, 'pointermove', x + 50, y + 50);
+      point(canvas, 'pointerup', x + 50, y + 50);
+    }
+    point(canvas, 'pointerdown', 50, 0);
+    point(canvas, 'pointermove', 52, 1);
+    point(canvas, 'pointerup', 52, 1);
+    expect([busy.x, busy.y]).toEqual([0, 0]);
+  });
+
+  test('a finger has to hold first, and a second one zooms instead', async () => {
+    const { busy, canvas } = await renderPlacedMap();
+    const hold = () => act(() => new Promise((resolve) => { setTimeout(resolve, 300); }));
+    point(canvas, 'pointerdown', 50, 0, 'touch');
+    point(canvas, 'pointermove', 90, 0, 'touch');
+    await hold();
+    point(canvas, 'pointermove', 120, 0, 'touch');
+    point(canvas, 'pointerup', 120, 0, 'touch');
+    expect(busy.x).toBe(0);
+
+    point(canvas, 'pointerdown', 50, 0, 'touch');
+    await hold();
+    point(canvas, 'pointermove', 80, 0, 'touch');
+    expect(busy.x).toBe(30);
+    point(canvas, 'pointerdown', 300, 300, 'touch', 2);
+    point(canvas, 'pointermove', 200, 0, 'touch');
+    expect(busy.x).toBe(30);
+  });
 });

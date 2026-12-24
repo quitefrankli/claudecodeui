@@ -363,8 +363,23 @@ export async function readClaudeAgentMap(files: AgentMapFiles, live: AgentMapLiv
   const taskByToolUse = new Map(live.tasks.map((task) => [task.toolUseId, task.taskId]));
   const liveTaskIds = new Set(live.tasks.map((task) => task.taskId));
 
+  const findCall = (toolUseId: string) => states.map((candidate) => candidate.agentCalls.get(toolUseId)).find(Boolean);
+  // A forked agent starts with a copy of its launcher's transcript, so its own
+  // launch and its siblings' are in there too. The launcher itself is the one
+  // that was launched first.
+  const findParentId = (id: string, toolUseId: string): string | null => {
+    if (main.tools.has(toolUseId)) {
+      return null;
+    }
+    const launchedAt = (other: typeof subagents[number]) => findCall(other.meta.toolUseId)?.startedAt ?? other.state.firstAt ?? 0;
+    const [launcher] = subagents
+      .filter((other) => other.id !== id && other.state.tools.has(toolUseId))
+      .sort((a, b) => launchedAt(a) - launchedAt(b));
+    return launcher?.id ?? null;
+  };
+
   const agents = subagents.map(({ id, meta, state }): AgentMapAgent => {
-    const call = states.map((candidate) => candidate.agentCalls.get(meta.toolUseId)).find(Boolean);
+    const call = findCall(meta.toolUseId);
     const taskId = taskByToolUse.get(meta.toolUseId) ?? (liveTaskIds.has(id) ? id : null);
     // A finish that never reached the transcript (the CLI was killed) must not
     // read as running forever, so only what is known to be alive does.
@@ -373,7 +388,7 @@ export async function readClaudeAgentMap(files: AgentMapFiles, live: AgentMapLiv
     const status: WorkStatus = running ? 'running' : call?.failed ? 'failed' : call?.endedAt || meta.finished ? 'completed' : 'stopped';
     return {
       id,
-      parentId: subagents.find((other) => other.state.tools.has(meta.toolUseId))?.id ?? null,
+      parentId: findParentId(id, meta.toolUseId),
       name: clip(meta.description) || call?.description || clip(meta.agentType) || id,
       type: clip(meta.agentType) || call?.type || 'agent',
       model: state.model ?? meta.model ?? null,

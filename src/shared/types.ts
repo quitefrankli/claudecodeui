@@ -2175,6 +2175,15 @@ export type SessionMapData = {
 /** How strongly each reason pulls sessions together, 0 (off) to 2, as set with the map's sliders. */
 export type SessionMapPulls = Record<'project' | 'topic' | 'files' | 'time', number>;
 
+/** Where a project was last drawn on the map, in graph coordinates; the graph finds the project under the pointer with it. */
+export type SessionMapRegion = {
+  projectKey: string;
+  /** The outline, before padding. */
+  hull: Array<{ x: number; y: number }>;
+  /** The box of the project's name. */
+  label: { left: number; right: number; top: number; bottom: number };
+};
+
 /** What the graph simulates: only identity and position, so that new titles or states never disturb the layout. */
 export type SessionMapGraphNode = {
   id: string;
