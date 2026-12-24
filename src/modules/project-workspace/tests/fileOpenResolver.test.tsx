@@ -91,3 +91,18 @@ test('surrounding whitespace never reaches the API as part of the path', async (
   await waitFor(() => assert.equal(second.onFileOpen.mock.calls.length, 1));
   assert.equal(second.onFileOpen.mock.calls[0][0], 'nope.ts');
 });
+
+test('a reference still being looked up is dropped when the project changes', async () => {
+  getFiles.mockReset();
+  let answer: (response: unknown) => void = () => undefined;
+  getFiles.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+  const onFileOpen = vi.fn();
+  const { result, rerender } = renderHook(({ current }) => useFileOpenResolver(current, onFileOpen), {
+    initialProps: { current: project },
+  });
+  result.current('foo.ts');
+  rerender({ current: { ...project, projectId: 'another-project' } });
+  answer({ ok: true, json: async () => tree });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(onFileOpen.mock.calls.length, 0);
+});
