@@ -1991,6 +1991,13 @@ export type SessionMapLink = {
 };
 
 /**
+ * How closely two projects belong together, `weight` 0-1; the map places them
+ * accordingly. `source` and `target` are project keys: the project's id, or
+ * its name where it has none.
+ */
+export type SessionMapProjectLink = { source: string; target: string; weight: number };
+
+/**
  * Turns the topic texts of one session into a single unit vector. Rejects when
  * the model cannot be loaded or downloaded, which leaves the map without topic
  * links but otherwise working.

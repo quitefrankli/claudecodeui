@@ -4,7 +4,7 @@ import { AGE_STEPS, getAgeFade, getContrast, mixColors } from '@/modules/session
 import { assignProjectColors, buildGraph, filterSessions, getSessionStatus, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
 import { getFontStep, layoutCircleLabel } from '@/modules/session-map/utils/sessionMapLabel';
 import {
-  createCollideForce, createProjectForce, getHull, getLinkStrength, readPositions, writePositions,
+  createCollideForce, createProjectForce, getHull, getLinkStrength, placeProjects, readPositions, writePositions,
 } from '@/modules/session-map/utils/sessionMapLayout';
 import type { SessionMapGraphNode, SessionMapSession } from '@/shared/types';
 
@@ -165,7 +165,7 @@ describe('layout', () => {
 
   test('the project pull draws members together and pushes overlapping projects apart', () => {
     const together = [node('a', -100, 0), node('b', 100, 0)];
-    const force = createProjectForce(() => 1);
+    const force = createProjectForce(() => 1, () => [], () => false);
     force.initialize(together);
     force(1);
     expect(together[0].vx!).toBeGreaterThan(0);
@@ -198,9 +198,66 @@ describe('layout', () => {
   test('positions survive a reload, and damaged storage is ignored', () => {
     writePositions({ a: [1, 2] });
     expect(readPositions()).toEqual({ a: [1, 2] });
-    localStorage.setItem('sessionMap.layout', '{"a":[1,2],"b":["x"],"c":null}');
+    localStorage.setItem('sessionMap.layout.2', '{"a":[1,2],"b":["x"],"c":null}');
     expect(readPositions()).toEqual({ a: [1, 2] });
-    localStorage.setItem('sessionMap.layout', 'broken');
+    localStorage.setItem('sessionMap.layout.2', 'broken');
     expect(readPositions()).toEqual({});
+  });
+});
+
+describe('placing projects', () => {
+  const projects = Array.from({ length: 10 }, (_, index) => ({ key: `p${index}`, radius: 60 + index * 12 }));
+  const links = [
+    { source: 'p0', target: 'p9', weight: 1 }, { source: 'p4', target: 'p0', weight: 0.7 }, { source: 'p0', target: 'p6', weight: 0.7 },
+    { source: 'p2', target: 'p3', weight: 0.1 },
+  ];
+  const gap = (places: Map<string, { x: number; y: number }>, a: string, b: string) => {
+    const radius = (key: string) => projects.find((project) => project.key === key)!.radius;
+    return Math.hypot(places.get(a)!.x - places.get(b)!.x, places.get(a)!.y - places.get(b)!.y) - radius(a) - radius(b);
+  };
+
+  test('related projects end up nearest, whatever order they come in, and none overlap', () => {
+    const places = placeProjects(projects, links);
+    const nearest = projects.map(({ key }) => key).filter((key) => key !== 'p0')
+      .sort((a, b) => gap(places, 'p0', a) - gap(places, 'p0', b)).slice(0, 3);
+    expect(nearest.sort()).toEqual(['p4', 'p6', 'p9']);
+    for (const { key: a } of projects) {
+      for (const { key: b } of projects) {
+        expect(a === b || gap(places, a, b) > 0).toBe(true);
+      }
+    }
+    expect(placeProjects([...projects].reverse(), links).get('p0')).toEqual(places.get('p0'));
+  });
+
+  test('a new project joins its relatives without moving the others', () => {
+    const before = placeProjects(projects.slice(0, 9), links);
+    const after = placeProjects(projects.map((project) => ({ ...project, fixed: before.get(project.key) })), links);
+    for (const [key, place] of before) {
+      expect(after.get(key)).toEqual(place);
+    }
+    expect(gap(after, 'p0', 'p9')).toBeLessThan(500);
+  });
+
+  test('the simulation takes projects to their places, and leaves remembered ones alone', () => {
+    const run = (remembered: string[]) => {
+      const nodes = ['a', 'b', 'c'].map((key, index) => node(key, index * 900, 0, key));
+      for (const kept of nodes.filter(({ id }) => remembered.includes(id))) {
+        [kept.fx, kept.fy] = [kept.x, kept.y];
+      }
+      const force = createProjectForce(() => 1, () => [{ source: 'a', target: 'c', weight: 1 }], (id) => remembered.includes(id));
+      force.initialize(nodes);
+      for (let alpha = 1; alpha > 0.01; alpha *= 0.98) {
+        force(alpha);
+        for (const moved of nodes) {
+          moved.x = moved.fx ?? moved.x! + (moved.vx! *= 0.6);
+          moved.y = moved.fy ?? moved.y! + (moved.vy! *= 0.6);
+        }
+      }
+      const distance = (one: number, other: number) => Math.hypot(nodes[one].x! - nodes[other].x!, nodes[one].y! - nodes[other].y!);
+      return { ac: distance(0, 2), ab: distance(0, 1) };
+    };
+    const free = run([]);
+    expect(free.ac).toBeLessThan(free.ab / 2);
+    expect(run(['a', 'b', 'c']).ac).toBe(1800);
   });
 });

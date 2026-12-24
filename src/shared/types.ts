@@ -2110,10 +2110,14 @@ export type SessionMapLink = {
   sharedFileCount?: number;
 };
 
+/** How closely two projects (by project key) belong together, 0-1; the session map places them accordingly. */
+export type SessionMapProjectLink = { source: string; target: string; weight: number };
+
 /** The whole answer of `GET /api/session-map`. */
 export type SessionMapData = {
   nodes: SessionMapSession[];
   links: SessionMapLink[];
+  projectLinks: SessionMapProjectLink[];
   indexing: { pending: number; topicsAvailable: boolean };
 };
 

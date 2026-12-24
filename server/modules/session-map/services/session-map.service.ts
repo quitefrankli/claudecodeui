@@ -1,6 +1,6 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 
-import { findContentLinks, findTimeLinks } from '@/modules/session-map/services/session-map-links.service.js';
+import { findContentLinks, findProjectLinks, findTimeLinks } from '@/modules/session-map/services/session-map-links.service.js';
 import { extractSessionFeatures } from '@/modules/session-map/services/session-map-features.service.js';
 import type {
   LLMProvider,
@@ -8,6 +8,7 @@ import type {
   SessionMapEmbedder,
   SessionMapIndexEntry,
   SessionMapLink,
+  SessionMapProjectLink,
   SessionMapSubagent,
 } from '@/shared/types.js';
 
@@ -48,6 +49,7 @@ type SessionMapNode = Pick<
 export type SessionMap = {
   nodes: SessionMapNode[];
   links: SessionMapLink[];
+  projectLinks: SessionMapProjectLink[];
   indexing: {
     /** Sessions whose transcript or topic is still being read. */
     pending: number;
@@ -67,7 +69,7 @@ export function createSessionMapService(dependencies: SessionMapDependencies) {
   let refreshing: Promise<void> | null = null;
   let pending = 0;
   let embedFailedAt: number | null = null;
-  let cachedLinks: { key: string; links: SessionMapLink[] } | null = null;
+  let cachedLinks: { key: string; links: SessionMapLink[]; projectLinks: SessionMapProjectLink[] } | null = null;
 
   const canEmbed = () => embedFailedAt === null || now() - embedFailedAt > EMBED_RETRY_MS;
 
@@ -139,15 +141,17 @@ export function createSessionMapService(dependencies: SessionMapDependencies) {
     }
   }
 
-  function readContentLinks(entries: SessionMapIndexEntry[]): SessionMapLink[] {
+  function readContentLinks(sessions: SessionMapSource[], entries: SessionMapIndexEntry[]) {
     const key = entries
       .map((entry) => `${entry.sessionId}:${entry.indexedAt}:${entry.embeddingHash}`)
       .sort()
       .join('|');
     if (cachedLinks?.key !== key) {
-      cachedLinks = { key, links: findContentLinks(entries) };
+      const projectSessions = sessions.map(({ id, projectId, projectName, projectPath }) =>
+        ({ id, projectKey: projectId ?? projectName, projectPath }));
+      cachedLinks = { key, links: findContentLinks(entries), projectLinks: findProjectLinks(projectSessions, entries) };
     }
-    return cachedLinks.links;
+    return cachedLinks;
   }
 
   return {
@@ -174,6 +178,8 @@ export function createSessionMapService(dependencies: SessionMapDependencies) {
         .filter((session) => session.forkedFrom !== null && ids.has(session.forkedFrom))
         .map((session) => ({ source: session.forkedFrom!, target: session.id, kind: 'fork', weight: 1 }));
 
+      const content = readContentLinks(sessions, [...entries.values()]);
+
       return {
         nodes: sessions.map(({ projectPath: _path, transcriptPath: _transcript, ...session }) => ({
           ...session,
@@ -181,7 +187,8 @@ export function createSessionMapService(dependencies: SessionMapDependencies) {
           isAwaitingAnswer: dependencies.isAwaitingAnswer(session.id),
           subagents: entries.get(session.id)?.subagents ?? [],
         })),
-        links: [...forkLinks, ...readContentLinks([...entries.values()]), ...findTimeLinks(sessions)],
+        links: [...forkLinks, ...content.links, ...findTimeLinks(sessions)],
+        projectLinks: content.projectLinks,
         indexing: { pending, topicsAvailable: embedFailedAt === null },
       };
     },

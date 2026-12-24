@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { findContentLinks, findTimeLinks } from '@/modules/session-map/services/session-map-links.service.js';
+import { findContentLinks, findProjectLinks, findTimeLinks } from '@/modules/session-map/services/session-map-links.service.js';
 import type { SessionMapIndexEntry } from '@/shared/types.js';
 
 const entry = (sessionId: string, fields: Partial<SessionMapIndexEntry>): SessionMapIndexEntry => ({
@@ -61,4 +61,30 @@ test('time links chain neighbours in time and stop at a day', () => {
     { id: 'never', lastActivity: null },
   ]);
   assert.deepEqual(links, [{ source: 'first', target: 'second', kind: 'time', weight: 0.75 }]);
+});
+
+test('projects are tied by work in each other\'s folder, and only faintly by topic', () => {
+  const project = (id: string, projectKey: string) => ({ id, projectKey, projectPath: `/code/${projectKey}` });
+  const sessions = [project('h1', 'host'), project('h2', 'host'), project('a', 'app'), project('t', 'twin'), project('o', 'host-old')];
+  const links = findProjectLinks(sessions, [
+    entry('h1', { files: { '/code/app/api.ts': 1 }, embedding: Float32Array.from([1, 0]) }),
+    entry('h2', { files: { '/code/host-old/x.ts': 0 }, embedding: Float32Array.from([1, 0]) }),
+    entry('a', { files: { '/code/host/main.ts': 0.4 }, embedding: Float32Array.from([0, 1]) }),
+    entry('t', { embedding: Float32Array.from([1, 0]) }),
+    entry('o', {}),
+  ]);
+  const weight = (a: string, b: string) => links.find(({ source, target }) =>
+    (source === a && target === b) || (source === b && target === a))?.weight ?? 0;
+  assert.ok(weight('host', 'app') > weight('host', 'host-old'), 'more sessions, stronger tie');
+  assert.ok(weight('host', 'host-old') > weight('host', 'twin'), 'files outrank topic');
+  assert.ok(weight('host', 'twin') > 0);
+  assert.equal(weight('app', 'twin'), 0);
+});
+
+test('a folder that contains other projects is not tied to them for that', () => {
+  const links = findProjectLinks(
+    [{ id: 'home', projectKey: 'home', projectPath: '/me' }, { id: 'app', projectKey: 'app', projectPath: '/me/app' }],
+    [entry('home', { files: { '/me/app/a.ts': 1 } }), entry('app', { files: { '/me/app/a.ts': 1 } })],
+  );
+  assert.deepEqual(links, []);
 });

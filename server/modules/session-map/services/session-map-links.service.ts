@@ -1,6 +1,7 @@
-import type { SessionMapIndexEntry, SessionMapLink } from '@/shared/types.js';
+import type { SessionMapIndexEntry, SessionMapLink, SessionMapProjectLink } from '@/shared/types.js';
 
 type Candidate = SessionMapLink & { score: number };
+type ProjectSession = { id: string; projectKey: string; projectPath: string };
 type TimedSession = { id: string; lastActivity: string | null };
 
 // Every session keeps only its closest matches; all pairs would be a hairball.
@@ -8,6 +9,10 @@ const MAX_LINKS_PER_SESSION = 3;
 const MIN_TOPIC_SCORE = 0.35;
 const MIN_FILE_SCORE = 0.08;
 const MAX_LISTED_FILES = 6;
+// This many sessions reaching into the other project make the tie as strong as it gets.
+const FULL_REACH_SESSIONS = 5;
+const MIN_REACH_WEIGHT = 0.6;
+const MIN_PROJECT_TOPIC_SCORE = 0.05;
 const TIME_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /** A link survives when either end counts it among its closest. */
@@ -125,6 +130,63 @@ function findFileLinks(entries: SessionMapIndexEntry[]): SessionMapLink[] {
 /** Used by the Session Map service for the links that only change when the index does. */
 export function findContentLinks(entries: SessionMapIndexEntry[]): SessionMapLink[] {
   return [...findTopicLinks(entries), ...findFileLinks(entries)];
+}
+
+/**
+ * Used by the Session Map service to place projects that belong together side
+ * by side. Work reaching from one project into the other's folder is what shows
+ * that they are connected. Similar topics are a weak hint, and always rank below it.
+ */
+export function findProjectLinks(sessions: ProjectSession[], entries: SessionMapIndexEntry[]): SessionMapProjectLink[] {
+  const entriesById = new Map(entries.map((entry) => [entry.sessionId, entry]));
+  const projects = new Map<string, { path: string; entries: SessionMapIndexEntry[] }>();
+  for (const { id, projectKey, projectPath } of sessions) {
+    const entry = entriesById.get(id);
+    if (entry) {
+      const project = projects.get(projectKey) ?? { path: projectPath, entries: [] };
+      project.entries.push(entry);
+      projects.set(projectKey, project);
+    }
+  }
+
+  // One averaged vector per project, compared like sessions are: without what all have in common.
+  const averages = [...projects].flatMap(([key, project]): SessionMapIndexEntry[] => {
+    const vectors = project.entries.flatMap(({ embedding }) => (embedding ? [embedding] : []));
+    return vectors.length === 0 ? [] : [{
+      ...project.entries[0],
+      sessionId: key,
+      embedding: vectors[0].map((_, index) => vectors.reduce((sum, vector) => sum + vector[index], 0) / vectors.length),
+    }];
+  });
+  const topics = new Map(centerVectors(averages).map(({ id, vector }) => [id, vector]));
+
+  const countReaching = (from: SessionMapIndexEntry[], folder: string) =>
+    from.filter(({ files }) => Object.keys(files).some((filePath) => filePath.startsWith(`${folder}/`))).length;
+
+  const links: SessionMapProjectLink[] = [];
+  const all = [...projects];
+  for (let a = 0; a < all.length; a += 1) {
+    for (let b = a + 1; b < all.length; b += 1) {
+      const [source, first] = all[a];
+      const [target, second] = all[b];
+      // A folder holding the other reaches into it by nature.
+      const isNested = !first.path || !second.path
+        || `${first.path}/`.startsWith(`${second.path}/`) || `${second.path}/`.startsWith(`${first.path}/`);
+      const reaching = isNested ? 0
+        : countReaching(first.entries, second.path) + countReaching(second.entries, first.path);
+      const firstTopic = topics.get(source);
+      const secondTopic = topics.get(target);
+      const topicScore = firstTopic && secondTopic
+        ? firstTopic.reduce((sum, value, index) => sum + value * secondTopic[index], 0) : 0;
+      if (reaching > 0) {
+        const strength = Math.min(1, reaching / FULL_REACH_SESSIONS);
+        links.push({ source, target, weight: MIN_REACH_WEIGHT + (1 - MIN_REACH_WEIGHT) * strength });
+      } else if (topicScore >= MIN_PROJECT_TOPIC_SCORE) {
+        links.push({ source, target, weight: Math.min(MIN_REACH_WEIGHT, topicScore) / 2 });
+      }
+    }
+  }
+  return links;
 }
 
 /** Used by the Session Map service; chains each session to the next one worked on within a day. */

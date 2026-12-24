@@ -1,11 +1,14 @@
-import type { SessionMapGraphNode, SessionMapLink, SessionMapPulls } from '@/shared/types';
+import type { SessionMapGraphNode, SessionMapLink, SessionMapProjectLink, SessionMapPulls } from '@/shared/types';
 
 type Point = { x: number; y: number };
 type Force = ((alpha: number) => void) & { initialize: (nodes: SessionMapGraphNode[]) => void };
 
-const POSITIONS_KEY = 'sessionMap.layout';
+// Bump the number when projects are placed differently, so remembered places do not hide it.
+const POSITIONS_KEY = 'sessionMap.layout.2';
 const NODE_GAP = 9;
 const PROJECT_GAP = 50;
+/** How much further apart than touching two unrelated projects would like to be. */
+const UNRELATED_DISTANCE = 400;
 
 /** Used by the map graph: how hard a link pulls its two ends together. */
 export function getLinkStrength(link: Pick<SessionMapLink, 'kind' | 'weight'>, pulls: SessionMapPulls): number {
@@ -19,12 +22,91 @@ export function getLinkStrength(link: Pick<SessionMapLink, 'kind' | 'weight'>, p
 }
 
 /**
- * Used by the map graph as the "same project" pull. Members are drawn to their
- * project's centre and whole projects push each other apart, which keeps the
- * labelled regions readable without a line between every pair.
+ * Places project centres so that distance reflects how related projects are:
+ * strong ties end up side by side, whatever has none fills the outside.
+ * Exported for its tests; the project force calls it. `fixed` centres stay put.
+ *
+ * The usual force simulation cannot do this: projects start in arbitrary places
+ * and block each other's way. Moving a dozen bare circles from several starting
+ * arrangements, and keeping the best, takes a few milliseconds.
  */
-export function createProjectForce(getPull: () => number): Force {
+export function placeProjects(
+  projects: Array<{ key: string; radius: number; fixed?: Point }>,
+  links: SessionMapProjectLink[],
+): Map<string, Point> {
+  const weights = new Map(links.flatMap(({ source, target, weight }) =>
+    [[`${source}\u0000${target}`, weight], [`${target}\u0000${source}`, weight]] as Array<[string, number]>));
+  // The same projects give the same map, whatever order the sessions come in.
+  const ordered = [...projects].sort((a, b) => a.key.localeCompare(b.key));
+  const pairs = ordered.flatMap((first, a) => ordered.slice(a + 1).map((second, offset) => {
+    const weight = weights.get(`${first.key}\u0000${second.key}`) ?? 0;
+    const touching = first.radius + second.radius + PROJECT_GAP;
+    return { a, b: a + 1 + offset, touching, ideal: touching + (1 - weight) * UNRELATED_DISTANCE, stiffness: 0.02 + weight ** 2 };
+  }));
+
+  if (ordered.every(({ fixed }) => fixed)) {
+    return new Map(ordered.map(({ key, fixed }) => [key, fixed!]));
+  }
+  let best: { points: Point[]; stress: number } | null = null;
+  for (let start = 0; start < 12; start += 1) {
+    const points = ordered.map(({ fixed }, index) => {
+      const angle = ((index * (start + 1)) % ordered.length + start / 12) / ordered.length * 2 * Math.PI;
+      return fixed ? { ...fixed } : { x: Math.cos(angle) * (500 + index), y: Math.sin(angle) * (500 + index) };
+    });
+    const rounds = 300;
+    for (let round = 0; round < rounds; round += 1) {
+      const isSeparating = round > rounds * 0.6;
+      for (const { a, b, touching, ideal, stiffness } of pairs) {
+        const dx = points[b].x - points[a].x || 0.1;
+        const dy = points[b].y - points[a].y || 0.1;
+        const distance = Math.hypot(dx, dy);
+        // Ties pull all along; overlaps are only resolved at the end, so projects can pass each other.
+        let step = ((distance - ideal) / distance) * stiffness * 0.3 * (1 - round / rounds);
+        if (isSeparating && distance < touching) {
+          step = ((distance - touching) / distance) * 0.5;
+        }
+        const isFirstFixed = Boolean(ordered[a].fixed);
+        const isSecondFixed = Boolean(ordered[b].fixed);
+        const firstShare = isFirstFixed ? 0 : isSecondFixed ? 2 : 1;
+        const secondShare = isSecondFixed ? 0 : isFirstFixed ? 2 : 1;
+        points[a].x += dx * step * firstShare;
+        points[a].y += dy * step * firstShare;
+        points[b].x -= dx * step * secondShare;
+        points[b].y -= dy * step * secondShare;
+      }
+    }
+    const stress = pairs.reduce((sum, { a, b, touching, ideal, stiffness }) => {
+      const distance = Math.hypot(points[b].x - points[a].x, points[b].y - points[a].y);
+      const overlap = Math.max(0, touching - distance);
+      return sum + stiffness * (distance - ideal) ** 2 + overlap ** 2;
+    }, 0);
+    if (!best || stress < best.stress) {
+      best = { points, stress };
+    }
+  }
+  // Around the origin, unless the fixed ones already say where the map is.
+  const { points } = best!;
+  const isFree = ordered.every(({ fixed }) => !fixed);
+  const middle = (axis: 'x' | 'y') => (isFree ? points.reduce((sum, point) => sum + point[axis], 0) / points.length : 0);
+  const [middleX, middleY] = [middle('x'), middle('y')];
+  return new Map(ordered.map(({ key }, index) => [key, { x: points[index].x - middleX, y: points[index].y - middleY }]));
+}
+
+/**
+ * Used by the map graph as the "same project" pull. Members are drawn to their
+ * project's centre, whole projects move to where `placeProjects` wants them, and
+ * push each other apart, which keeps the labelled regions readable without a
+ * line between every pair. Once the user has a remembered layout, projects in it
+ * stay, and only new ones are placed.
+ */
+export function createProjectForce(
+  getPull: () => number,
+  getProjectLinks: () => SessionMapProjectLink[],
+  isRemembered: (nodeId: string) => boolean,
+): Force {
   let nodes: SessionMapGraphNode[] = [];
+  let targets: Map<string, Point> | null = null;
+  let previousAlpha = 0;
   const force = (alpha: number) => {
     const pull = getPull();
     const groups = new Map<string, Point & { members: SessionMapGraphNode[]; area: number }>();
@@ -32,9 +114,8 @@ export function createProjectForce(getPull: () => number): Force {
       if (node.kind !== 'session') {
         continue;
       }
-      // Holds on to everything, so that unlinked projects do not drift away.
-      node.vx = (node.vx ?? 0) - node.x! * 0.03 * alpha;
-      node.vy = (node.vy ?? 0) - node.y! * 0.03 * alpha;
+      node.vx ??= 0;
+      node.vy ??= 0;
       const group = groups.get(node.projectKey) ?? { x: 0, y: 0, members: [], area: 0 };
       group.x += node.x!;
       group.y += node.y!;
@@ -43,14 +124,26 @@ export function createProjectForce(getPull: () => number): Force {
       groups.set(node.projectKey, group);
     }
 
-    const placed = [...groups.values()].map(({ x, y, members, area }) => ({
+    const placed = [...groups].map(([key, { x, y, members, area }]) => ({
+      key,
       x: x / members.length,
       y: y / members.length,
       members,
       radius: Math.sqrt(area) * 1.6,
     }));
+    // The simulation was heated up again: something changed, or the user asked for a new layout.
+    if (!targets || alpha > previousAlpha) {
+      const isLayoutKept = nodes.some((node) => node.fx !== undefined);
+      targets = placeProjects(placed.map(({ key, radius, x, y, members }) => ({
+        key, radius, fixed: isLayoutKept && members.some(({ id }) => isRemembered(id)) ? { x, y } : undefined,
+      })), getProjectLinks());
+    }
+    previousAlpha = alpha;
     for (const group of placed) {
+      const target = targets.get(group.key) ?? group;
       for (const node of group.members) {
+        node.vx! += (target.x - group.x) * 0.15 * alpha;
+        node.vy! += (target.y - group.y) * 0.15 * alpha;
         node.vx! += (group.x - node.x!) * 0.3 * pull * alpha;
         node.vy! += (group.y - node.y!) * 0.3 * pull * alpha;
       }
@@ -76,7 +169,7 @@ export function createProjectForce(getPull: () => number): Force {
       }
     }
   };
-  return Object.assign(force, { initialize: (next: SessionMapGraphNode[]) => { nodes = next; } });
+  return Object.assign(force, { initialize: (next: SessionMapGraphNode[]) => { nodes = next; targets = null; } });
 }
 
 /** Used by the map graph to keep circles from covering each other. */

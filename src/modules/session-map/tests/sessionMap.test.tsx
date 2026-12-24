@@ -55,6 +55,7 @@ const MAP: SessionMapData = {
     { source: 'busy', target: 'quiet', kind: 'topic', weight: 0.72 },
     { source: 'busy', target: 'quiet', kind: 'files', weight: 0.5, files: ['/work/app/src/deep/login.ts'], sharedFileCount: 3 },
   ],
+  projectLinks: [],
   indexing: { pending: 0, topicsAvailable: true },
 };
 const ATTENTION = new Set(['asking']);
@@ -115,7 +116,7 @@ test('unfolding subagents makes room only for a while', async () => {
   const [busy, asking, quiet] = graphProps().graphData.nodes;
   [busy, asking, quiet].forEach((node, index) => Object.assign(node, { x: index * 100, y: 0 }));
   act(() => graphProps().onEngineStop());
-  const saved = localStorage.getItem('sessionMap.layout');
+  const saved = localStorage.getItem('sessionMap.layout.2');
   const clickBadge = () => act(() => graphProps().onNodeClick(quiet, {
     clientX: quiet.x! + quiet.radius * 0.75, clientY: quiet.y! - quiet.radius * 0.75,
   }));
@@ -124,7 +125,7 @@ test('unfolding subagents makes room only for a while', async () => {
   expect([busy.fx, asking.fx, quiet.fx]).toEqual([undefined, 100, undefined]);
   busy.x = -40;
   act(() => graphProps().onEngineStop());
-  expect(localStorage.getItem('sessionMap.layout')).toBe(saved);
+  expect(localStorage.getItem('sessionMap.layout.2')).toBe(saved);
 
   clickBadge();
   expect([busy.x, busy.fx]).toEqual([0, 0]);
@@ -160,7 +161,7 @@ test('the settled layout is remembered, but not while sessions are still being r
   expect(screen.getByText('Reading sessions: 2 left')).toBeTruthy();
   graphProps().graphData.nodes.forEach((node, index) => Object.assign(node, { x: index, y: index }));
   act(() => graphProps().onEngineStop());
-  expect(localStorage.getItem('sessionMap.layout')).toBeNull();
+  expect(localStorage.getItem('sessionMap.layout.2')).toBeNull();
 });
 
 test('a settled layout is saved and pinned, and moving a slider loosens it', async () => {
@@ -168,7 +169,7 @@ test('a settled layout is saved and pinned, and moving a slider loosens it', asy
   const { nodes } = graphProps().graphData;
   nodes.forEach((node, index) => Object.assign(node, { x: index, y: index }));
   act(() => graphProps().onEngineStop());
-  expect(JSON.parse(localStorage.getItem('sessionMap.layout')!)).toEqual({ busy: [0, 0], asking: [1, 1], quiet: [2, 2] });
+  expect(JSON.parse(localStorage.getItem('sessionMap.layout.2')!)).toEqual({ busy: [0, 0], asking: [1, 1], quiet: [2, 2] });
   expect(nodes[1].fx).toBe(1);
 
   fireEvent.click(screen.getByRole('button', { name: 'What pulls sessions together' }));

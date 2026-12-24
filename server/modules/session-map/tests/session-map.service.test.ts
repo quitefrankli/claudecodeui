@@ -144,7 +144,7 @@ test('without the topic model the other links remain, and it is tried again late
 });
 
 test('GET / answers with the map in the standard envelope', async () => {
-  const map: SessionMap = { nodes: [], links: [], indexing: { pending: 0, topicsAvailable: true } };
+  const map: SessionMap = { nodes: [], links: [], projectLinks: [], indexing: { pending: 0, topicsAvailable: true } };
   const server = express().use(createSessionMapRouter({ getMap: async () => map })).listen(0, '127.0.0.1');
   await once(server, 'listening');
   try {

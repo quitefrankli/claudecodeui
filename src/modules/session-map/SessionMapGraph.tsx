@@ -20,6 +20,7 @@ import type {
   BackgroundTaskStatus,
   SessionMapGraphNode,
   SessionMapLink,
+  SessionMapProjectLink,
   SessionMapPulls,
   SessionMapSession,
   SessionMapStatus,
@@ -40,6 +41,8 @@ type SessionMapGraphProps = {
   /** The sessions that pass the filters. */
   sessions: SessionMapSession[];
   links: SessionMapLink[];
+  /** How related projects are, which decides which ones lie side by side. */
+  projectLinks: SessionMapProjectLink[];
   /** Fill colour per project key; every one is dark enough for white text. */
   projectColors: ReadonlyMap<string, string>;
   getStatus: (session: SessionMapSession) => SessionMapStatus;
@@ -83,6 +86,16 @@ const AGE_LEGEND_COLOR = '#2563eb';
 const MAX_FIT_SCALE = 2.4;
 const MAX_TITLE_LENGTH = 32;
 
+/**
+ * Projects are placed by how related they are, so a link between two of them
+ * only decides which side of its project a session is on. At full strength it
+ * drags single sessions out and stretches the region.
+ */
+const CROSS_PROJECT_PULL = 0.1;
+const getPull = (link: GraphLink, pulls: SessionMapPulls): number => {
+  const isWithinProject = (link.source as SessionMapGraphNode).projectKey === (link.target as SessionMapGraphNode).projectKey;
+  return getLinkStrength(link, pulls) * (isWithinProject ? 1 : CROSS_PROJECT_PULL);
+};
 /** Only these lines are drawn; the other links just pull. */
 const isParentLink = (link: GraphLink): boolean => link.kind === 'fork' || link.kind === 'subagent';
 
@@ -118,6 +131,7 @@ function drawText(context: CanvasRenderingContext2D, text: string, x: number, y:
 export function SessionMapGraph({
   sessions,
   links,
+  projectLinks,
   projectColors,
   getStatus,
   subagents,
@@ -141,6 +155,8 @@ export function SessionMapGraph({
   const pointerRef = useRef({ x: 0, y: 0 });
   const pressedAtRef = useRef({ x: 0, y: 0 });
   const pullsRef = useRef(pulls);
+  const projectLinksRef = useRef(projectLinks);
+  projectLinksRef.current = projectLinks;
   // Wrapping a title takes many measurements, and every frame needs it.
   const labelCacheRef = useRef(new Map<string, CircleLabel>());
   const nodeCacheRef = useRef(new Map<string, SessionMapGraphNode>());
@@ -159,6 +175,7 @@ export function SessionMapGraph({
   const graphKey = JSON.stringify([
     sessions.map((session) => [session.id, session.messageCount]),
     links.flatMap((link) => (link.kind === 'time' ? [] : [[link.source, link.target, link.kind, link.weight.toFixed(1)]])),
+    projectLinks.map((link) => [link.source, link.target, link.weight.toFixed(1)]),
     [...expandedSessionIds].map((id) => [id, (subagents.get(id) ?? []).map((agent) => agent.id)]),
   ]);
   const graphDataRef = useRef<{ key: string; data: { nodes: SessionMapGraphNode[]; links: GraphLink[] } } | null>(null);
@@ -191,7 +208,11 @@ export function SessionMapGraph({
     }
     graph.d3Force('center', null);
     graph.d3Force('charge')?.strength(-90).distanceMax(300);
-    graph.d3Force('project', createProjectForce(() => pullsRef.current.project) as never);
+    graph.d3Force('project', createProjectForce(
+      () => pullsRef.current.project,
+      () => projectLinksRef.current,
+      (nodeId) => positionsRef.current?.[nodeId] !== undefined,
+    ) as never);
     graph.d3Force('collide', createCollideForce() as never);
     graph.d3Force('link')
       ?.distance((link: GraphLink) => {
@@ -199,7 +220,7 @@ export function SessionMapGraph({
         const radii = (link.source as SessionMapGraphNode).radius + (link.target as SessionMapGraphNode).radius;
         return radii + (link.kind === 'subagent' ? 12 : 30);
       })
-      .strength((link: GraphLink) => getLinkStrength(link, pullsRef.current));
+      .strength((link: GraphLink) => getPull(link, pullsRef.current));
   }, [isReady]);
 
   /** Lets every session move again; they are pinned anew when the layout settles. */
@@ -217,7 +238,7 @@ export function SessionMapGraph({
     }
     pullsRef.current = pulls;
     // Set again because the link force caches the strengths it was given.
-    graphRef.current?.d3Force('link')?.strength((link: GraphLink) => getLinkStrength(link, pulls));
+    graphRef.current?.d3Force('link')?.strength((link: GraphLink) => getPull(link, pulls));
     loosen();
   }, [pulls, loosen]);
 

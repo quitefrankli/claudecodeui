@@ -140,6 +140,7 @@ export function SessionMap({ selectedSessionId, attentionSessionIds, onOpenSessi
           <SessionMapGraph
             sessions={sessions}
             links={data.links}
+            projectLinks={data.projectLinks}
             projectColors={projectColors}
             getStatus={getStatus}
             subagents={subagents}
