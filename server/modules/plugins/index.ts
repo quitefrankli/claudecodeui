@@ -5,5 +5,7 @@ export { pluginsRoutes } from './plugins.module.js';
 export { startEnabledPluginServers } from './plugin-process.service.js';
 // stopAllPlugins: used by the server entrypoint to stop plugin subprocesses during shutdown.
 export { stopAllPlugins } from './plugin-process.service.js';
+// countBusyPluginTerminals: used by the server entrypoint to hold back an update's restart.
+export { countBusyPluginTerminals } from './plugin-process.service.js';
 // getPluginPort: used by WebSocket setup in the server entrypoint to proxy plugin connections.
 export { getPluginPort } from './plugin-process.service.js';

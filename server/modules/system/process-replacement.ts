@@ -1,15 +1,10 @@
-import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+
+import { readChildProcessIds } from '@/shared/utils.js';
 
 /** Every process below `rootPid`, from one `ps` listing. */
 function listDescendants(rootPid: number): number[] {
-  const childrenOf = new Map<number, number[]>();
-  for (const line of execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' }).split('\n')) {
-    const [pid, parentPid] = line.trim().split(/\s+/).map(Number);
-    if (pid && parentPid) {
-      childrenOf.set(parentPid, [...(childrenOf.get(parentPid) ?? []), pid]);
-    }
-  }
+  const childrenOf = readChildProcessIds();
   const found: number[] = [];
   const pending = [rootPid];
   while (pending.length > 0) {

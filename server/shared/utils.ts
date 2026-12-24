@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import {
@@ -1752,3 +1753,24 @@ export const formatBedrockGeography = (profileId: string, vendor: string): strin
   const geography = profileId.slice(0, vendorIndex);
   return geography === 'global' ? 'Global' : geography.toUpperCase();
 };
+
+//----------------- PROCESS TREE ------------
+
+/**
+ * Lists this machine's processes as parent pid -> child pids, from one `ps`
+ * call, so it blocks for some milliseconds. Throws where `ps` is missing, as
+ * on Windows. Used to stop everything the server started before it replaces
+ * itself, and to see whether a plugin's terminals are running something.
+ */
+export function readChildProcessIds(): Map<number, number[]> {
+  const childrenOf = new Map<number, number[]>();
+  for (const line of execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' }).split('\n')) {
+    const [pid, parentPid] = line.trim().split(/\s+/).map(Number);
+    if (pid && parentPid) {
+      childrenOf.set(parentPid, [...(childrenOf.get(parentPid) ?? []), pid]);
+    }
+  }
+  return childrenOf;
+}
+
+// ---------------------------

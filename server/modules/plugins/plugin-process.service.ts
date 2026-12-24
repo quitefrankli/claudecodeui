@@ -4,6 +4,8 @@ import path from 'path';
 // cross-spawn: drop-in spawn with Windows .cmd/PATHEXT resolution.
 import spawn from 'cross-spawn';
 
+import { readChildProcessIds } from '@/shared/utils.js';
+
 import { scanPlugins, getPluginsConfig, getPluginDir } from './plugin-registry.service.js';
 
 // Map<pluginName, { process, port }>
@@ -213,5 +215,27 @@ export async function startEnabledPluginServers() {
     } catch (err) {
       console.error(`[Plugins] Failed to start server for "${plugin.name}":`, err.message);
     }
+  }
+}
+
+/**
+ * How many programs started by plugins, such as the terminal plugin's shells,
+ * are running something themselves. A shell at its prompt has no children and
+ * does not count. The server entrypoint waits for these before an update
+ * restarts the server; `readChildren` is replaced in tests.
+ */
+export function countBusyPluginTerminals(readChildren = readChildProcessIds): number {
+  if (runningPlugins.size === 0) {
+    return 0;
+  }
+  try {
+    const childrenOf = readChildren();
+    return Array.from(runningPlugins.values())
+      .flatMap(({ process: pluginProcess }) => childrenOf.get(pluginProcess.pid) ?? [])
+      .filter((pid) => (childrenOf.get(pid) ?? []).length > 0)
+      .length;
+  } catch {
+    // No `ps` here; plugins cannot be looked into.
+    return 0;
   }
 }

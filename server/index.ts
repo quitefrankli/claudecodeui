@@ -36,6 +36,7 @@ import projectModuleRoutes from './modules/projects/projects.routes.js';
 import notificationRoutes from './modules/notifications/notifications.routes.js';
 import { userRoutes } from './modules/user/index.js';
 import {
+    countBusyPluginTerminals,
     getPluginPort,
     pluginsRoutes,
     startEnabledPluginServers,
@@ -83,7 +84,7 @@ const systemRoutes = createSystemModule({
     runningVersion: RUNNING_VERSION,
     getLiveWork: () => ({
         sessions: providerRuntimeService.countLiveSessions(),
-        terminals: countShellsInUse(),
+        terminals: countShellsInUse() + countBusyPluginTerminals(),
     }),
     prepareRestart: async () => {
         // No new work may start from here on: it would be cut off right away.
