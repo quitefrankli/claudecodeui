@@ -265,7 +265,6 @@ export const PLUGIN_TRANSLATION_KEYS = {
 
 /**
  * How many quiet days make a session old until the user sets another number;
- * read the setting with `useOldSessionDays`. In real use, sessions were picked
- * up again after a week at most, so two weeks leaves room.
+ * read the setting with `useOldSessionDays`.
  */
-export const DEFAULT_OLD_SESSION_DAYS = 14;
+export const DEFAULT_OLD_SESSION_DAYS = 5;

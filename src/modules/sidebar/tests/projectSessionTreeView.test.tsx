@@ -206,7 +206,7 @@ test('old sessions stay hidden, and out of a bulk selection, until asked for', (
   compact.value = false;
   const at = (id: string, lastActivity: string, extra: Partial<SessionWithProvider> = {}): SessionWithProvider =>
     ({ id, summary: id, __provider: 'claude', lastActivity, ...extra });
-  const recent = '2026-10-10T00:00:00Z';
+  const recent = '2026-10-18T00:00:00Z';
   const old = '2026-08-01T00:00:00Z';
   const onSetSessionSelection = vi.fn();
   const initial = props({

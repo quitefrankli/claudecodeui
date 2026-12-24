@@ -11,9 +11,9 @@ const stored = () => readUserPreference<number | null>('oldSessionDays', null);
 
 afterEach(() => resetUserPreferences());
 
-it('starts at two weeks and stores the number typed', () => {
+it('starts at five days and stores the number typed', () => {
   render(<OldSessionsSettingsRow />);
-  expect(field().value).toBe('14');
+  expect(field().value).toBe('5');
   type('30');
   expect(stored()).toBe(30);
   type('0');

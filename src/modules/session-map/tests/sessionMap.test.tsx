@@ -201,12 +201,12 @@ test('the age setting decides which sessions are old, and the date filter follow
   const ids = () => graphProps().graphData.nodes.map(({ id }) => id).sort();
   const ages = () => [...screen.getByLabelText<HTMLSelectElement>('Last active').options].map(({ text }) => text);
   await renderMap({ ...MAP, nodes: [session('a', daysAgo(3)), session('b', daysAgo(10)), session('c', daysAgo(100))], links: [] });
-  expect(ids()).toEqual(['a', 'b']);
-  expect(ages()).toEqual(['Last 14 days', 'Last 24 hours', 'Last 7 days']);
-
-  act(() => writeUserPreference('oldSessionDays', 5));
   expect(ids()).toEqual(['a']);
   expect(ages()).toEqual(['Last 5 days', 'Last 24 hours']);
+
+  act(() => writeUserPreference('oldSessionDays', 14));
+  expect(ids()).toEqual(['a', 'b']);
+  expect(ages()).toEqual(['Last 14 days', 'Last 24 hours', 'Last 7 days']);
 
   act(() => writeUserPreference('oldSessionDays', 0));
   expect(ids()).toEqual(['a', 'b', 'c']);
