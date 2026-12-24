@@ -193,7 +193,7 @@ export function SessionMapGraph({
     sessions.map((session) => [session.id, session.messageCount]),
     links.flatMap((link) => (link.kind === 'time' ? [] : [[link.source, link.target, link.kind, link.weight.toFixed(1)]])),
     projectLinks.map((link) => [link.source, link.target, link.weight.toFixed(1)]),
-    [...expandedSessionIds].map((id) => [id, (subagents.get(id) ?? []).map((agent) => agent.id)]),
+    [...expandedSessionIds].map((id) => [id, (subagents.get(id) ?? []).map((agent) => [agent.id, agent.parentId])]),
   ]);
   const graphDataRef = useRef<{ key: string; data: { nodes: SessionMapGraphNode[]; links: GraphLink[] } } | null>(null);
   if (graphDataRef.current?.key !== graphKey) {
@@ -300,37 +300,16 @@ export function SessionMapGraph({
     return () => clearTimeout(timer);
   }, [selectedSessionId, isReady, size, fit]);
 
-  const pin = (node: SessionMapGraphNode, isRemembered: boolean) => {
-    if (node.kind !== 'session' || node.x === undefined || node.y === undefined) {
+  const pin = (node: SessionMapGraphNode) => {
+    if (node.x === undefined || node.y === undefined) {
       return;
     }
     node.fx = node.x;
     node.fy = node.y;
-    if (isRemembered) {
+    if (node.kind === 'session') {
       positionsRef.current![node.id] = [Math.round(node.x), Math.round(node.y)];
     }
   };
-
-  // A project makes room while subagents are unfolded in it, and returns to its remembered places afterwards.
-  const openProjectKeys = useMemo(
-    () => new Set(sessions.filter(({ id }) => expandedSessionIds.has(id)).map(getProjectKey)),
-    [sessions, expandedSessionIds],
-  );
-  const openProjectsRef = useRef<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    const previous = openProjectsRef.current;
-    openProjectsRef.current = openProjectKeys;
-    for (const node of nodeCacheRef.current.values()) {
-      const position = positionsRef.current?.[node.id];
-      if (openProjectKeys.has(node.projectKey)) {
-        node.fx = undefined;
-        node.fy = undefined;
-      } else if (previous.has(node.projectKey) && node.kind === 'session' && position) {
-        [node.x, node.y] = position;
-        [node.fx, node.fy] = position;
-      }
-    }
-  }, [openProjectKeys]);
 
   const handleEngineStop = () => {
     if (isFollowingRef.current) {
@@ -338,7 +317,7 @@ export function SessionMapGraph({
     }
     if (!isIndexing) {
       for (const node of graphData.nodes) {
-        pin(node, !openProjectKeys.has(node.projectKey));
+        pin(node);
       }
       writePositions(positionsRef.current!);
     }
@@ -368,10 +347,8 @@ export function SessionMapGraph({
       }
       node.x += dx;
       node.y += dy;
-      if (node.kind === 'session') {
-        node.fx = node.x;
-        node.fy = node.y;
-      }
+      node.fx = node.x;
+      node.fy = node.y;
     }
   };
 
@@ -383,10 +360,9 @@ export function SessionMapGraph({
         positions[session.id] = [Math.round(position[0] + dx), Math.round(position[1] + dy)];
       }
     }
-    // An unfolded project returns to its remembered places, so those stay as they were, only moved.
     for (const node of graphData.nodes) {
-      if (node.projectKey === projectKey && (!positions[node.id] || !openProjectKeys.has(projectKey))) {
-        pin(node, true);
+      if (node.projectKey === projectKey) {
+        pin(node);
       }
     }
     writePositions(positions);
@@ -482,7 +458,8 @@ export function SessionMapGraph({
   const drawRegions = useCallback((context: CanvasRenderingContext2D, scale: number) => {
     const regions = new Map<string, { name: string; color: string; points: Array<{ x: number; y: number }> }>();
     for (const node of graphData.nodes) {
-      const session = sessionsById.get(node.id);
+      // Unfolded subagents belong to the region too.
+      const session = sessionsById.get(node.sessionId);
       if (!session || node.x === undefined || node.y === undefined) {
         continue;
       }
@@ -711,6 +688,8 @@ export function SessionMapGraph({
       const badge = getBadge(node, graph.zoom());
       const point = graph.screen2GraphCoords(pointerRef.current.x, pointerRef.current.y);
       if (Math.hypot(point.x - badge.x, point.y - badge.y) <= badge.radius) {
+        // The view stays put as well, instead of fitting the subagents in.
+        isFollowingRef.current = false;
         onToggleSubagents(node.id);
         return;
       }
@@ -791,8 +770,19 @@ export function SessionMapGraph({
           linkHoverPrecision={6}
           onNodeClick={handleNodeClick}
           onNodeHover={(node) => setHovered(node ? { node, ...pointerRef.current } : null)}
+          onNodeDrag={(node, { x, y }) => {
+            // A session takes its unfolded subagents along.
+            for (const other of node.kind === 'session' ? graphData.nodes : []) {
+              if (other.kind === 'subagent' && other.sessionId === node.id) {
+                other.x! += x;
+                other.y! += y;
+                other.fx = other.x;
+                other.fy = other.y;
+              }
+            }
+          }}
           onNodeDragEnd={(node) => {
-            pin(node, true);
+            pin(node);
             writePositions(positionsRef.current!);
           }}
           onLinkHover={(link) => setHovered(link ? { link, ...pointerRef.current } : null)}

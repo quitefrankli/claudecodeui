@@ -15,6 +15,7 @@ type GraphProps = {
   onNodeHover: (node: SessionMapGraphNode | null) => void;
   linkVisibility: (link: Pick<SessionMapLink, 'kind'>) => boolean;
   onEngineStop: () => void;
+  onNodeDrag: (node: SessionMapGraphNode, translate: { x: number; y: number }) => void;
   onRenderFramePre: (context: unknown, scale: number) => void;
   enablePanInteraction: (event: MouseEvent) => boolean;
 };
@@ -114,10 +115,11 @@ test('clicking a node opens it, clicking its badge unfolds the subagents instead
   expect(nodeIds()).toEqual(['busy', 'asking', 'quiet', 'quiet/x']);
 });
 
-test('unfolding subagents makes room only for a while', async () => {
+test('unfolding subagents moves nothing, and they come along when their session is dragged', async () => {
   await renderMap();
-  const [busy, asking, quiet] = graphProps().graphData.nodes;
-  [busy, asking, quiet].forEach((node, index) => Object.assign(node, { x: index * 100, y: 0 }));
+  const sessions = graphProps().graphData.nodes;
+  const [busy, asking, quiet] = sessions;
+  sessions.forEach((node, index) => Object.assign(node, { x: index * 100, y: 0 }));
   act(() => graphProps().onEngineStop());
   const saved = localStorage.getItem('sessionMap.layout.2');
   const clickBadge = () => act(() => graphProps().onNodeClick(quiet, {
@@ -125,13 +127,15 @@ test('unfolding subagents makes room only for a while', async () => {
   }));
 
   clickBadge();
-  expect([busy.fx, asking.fx, quiet.fx]).toEqual([undefined, 100, undefined]);
-  busy.x = -40;
   act(() => graphProps().onEngineStop());
+  expect([busy.fx, asking.fx, quiet.fx]).toEqual([0, 100, 200]);
   expect(localStorage.getItem('sessionMap.layout.2')).toBe(saved);
+  const agent = graphProps().graphData.nodes[3];
+  expect(agent.fx).toBe(agent.x);
 
-  clickBadge();
-  expect([busy.x, busy.fx]).toEqual([0, 0]);
+  const { x, y } = agent;
+  act(() => graphProps().onNodeDrag(quiet, { x: 30, y: -10 }));
+  expect([agent.x, agent.fy]).toEqual([x! + 30, y! - 10]);
 });
 
 test('only forks and subagents have a line', async () => {

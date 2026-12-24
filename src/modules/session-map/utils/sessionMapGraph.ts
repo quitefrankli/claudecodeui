@@ -7,6 +7,8 @@ import type {
 } from '@/shared/types';
 
 const SUBAGENT_RADIUS = 16;
+/** Keeps an unfolded subagent out of a neighbouring project's region. */
+const OTHER_PROJECT_GAP = 40;
 const MAX_RELATED = 3;
 // White text reads on all of these. No greys, which would look like an old session. Greens and ambers are left out: they mean running and waiting.
 const PROJECT_COLORS = [
@@ -107,6 +109,29 @@ export function findRelatedSessions(
 const getSessionRadius = (messageCount: number): number => 18 + Math.min(20, Math.sqrt(messageCount));
 
 /**
+ * The free place nearest to `parent` for one more subagent. Nothing else has to
+ * move for it, so unfolding a session leaves the map as the user knows it.
+ */
+function findFreePlace(parent: SessionMapGraphNode, others: Iterable<SessionMapGraphNode>): { x: number; y: number } {
+  const taken = [...others].filter((other) => other.x !== undefined && other.y !== undefined);
+  const x = parent.x ?? 0;
+  const y = parent.y ?? 0;
+  for (let distance = parent.radius + SUBAGENT_RADIUS + 12; distance < 3000; distance += 10) {
+    const count = Math.ceil((2 * Math.PI * distance) / 12);
+    for (let index = 0; index < count; index += 1) {
+      const angle = (index / count) * 2 * Math.PI;
+      const place = { x: x + Math.cos(angle) * distance, y: y + Math.sin(angle) * distance };
+      const isFree = taken.every((other) => Math.hypot(place.x - other.x!, place.y - other.y!)
+        >= other.radius + SUBAGENT_RADIUS + (other.projectKey === parent.projectKey ? 6 : OTHER_PROJECT_GAP));
+      if (isFree) {
+        return place;
+      }
+    }
+  }
+  return { x: x + parent.radius + SUBAGENT_RADIUS + 12, y };
+}
+
+/**
  * Used by the map graph to turn sessions into what the simulation moves. Nodes
  * come from `cache` when known, because the simulation keeps positions on the
  * node objects themselves.
@@ -122,6 +147,12 @@ export function buildGraph(input: {
   const nodes: SessionMapGraphNode[] = [];
   const childLinks: SessionMapLink[] = [];
   const visibleIds = new Set(input.sessions.map((session) => session.id));
+  // Folded subagents forget their place: their session may be elsewhere when they come back.
+  for (const node of input.cache.values()) {
+    if (node.kind === 'subagent' && !(visibleIds.has(node.sessionId) && input.expandedSessionIds.has(node.sessionId))) {
+      input.cache.delete(node.id);
+    }
+  }
 
   for (const session of input.sessions) {
     let node = input.cache.get(session.id);
@@ -145,38 +176,43 @@ export function buildGraph(input: {
     }
     node.radius = getSessionRadius(session.messageCount);
     nodes.push(node);
+  }
 
+  // After all sessions, whose places are taken.
+  for (const session of input.sessions) {
     if (!input.expandedSessionIds.has(session.id)) {
       continue;
     }
+    const node = input.cache.get(session.id)!;
     const agents = input.subagents.get(session.id) ?? [];
     const agentIds = new Set(agents.map((agent) => agent.id));
-    agents.forEach((agent, index) => {
+    for (const agent of agents) {
       // Prefixed: agent ids are only unique within their session.
       const id = `${session.id}/${agent.id}`;
+      const parentId = agent.parentId && agentIds.has(agent.parentId) ? `${session.id}/${agent.parentId}` : session.id;
       let child = input.cache.get(id);
       if (!child) {
-        const angle = (index / agents.length) * 2 * Math.PI;
-        const distance = node.radius + SUBAGENT_RADIUS + 12;
+        const place = findFreePlace(input.cache.get(parentId) ?? node, nodes);
         child = {
           id,
           kind: 'subagent',
           sessionId: session.id,
           projectKey: node.projectKey,
           radius: SUBAGENT_RADIUS,
-          x: (node.x ?? 0) + Math.cos(angle) * distance,
-          y: (node.y ?? 0) + Math.sin(angle) * distance,
+          ...place,
+          // While the layout is still loose, so is the subagent.
+          ...(node.fx === undefined ? {} : { fx: place.x, fy: place.y }),
         };
         input.cache.set(id, child);
       }
       nodes.push(child);
       childLinks.push({
-        source: agent.parentId && agentIds.has(agent.parentId) ? `${session.id}/${agent.parentId}` : session.id,
+        source: parentId,
         target: id,
         kind: 'subagent',
         weight: 1,
       });
-    });
+    }
   }
 
   return {

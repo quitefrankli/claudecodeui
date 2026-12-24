@@ -146,6 +146,26 @@ describe('buildGraph', () => {
     expect(links.map(({ source, target }) => [source, target])).toEqual([['a', 'a/x'], ['a/x', 'a/y']]);
   });
 
+  test('unfolded subagents take free places near their session, and a new one after it moved', () => {
+    const agents = Array.from({ length: 12 }, (_, index) => ({ id: `${index}`, name: 'X', status: 'running' as const }));
+    const cache = new Map<string, SessionMapGraphNode>();
+    const input = {
+      sessions: [session('a'), session('b'), session('c', { projectId: 'p2' })],
+      positions: { a: [0, 0], b: [60, 0], c: [0, 120] } as Record<string, [number, number]>,
+      subagents: new Map([['a', agents]]), expandedSessionIds: new Set(['a']), cache,
+    };
+    const { nodes } = build(input);
+    expect(nodes).toHaveLength(15);
+    nodes.forEach((first, index) => nodes.slice(index + 1).forEach((second) => {
+      expect(Math.hypot(first.x! - second.x!, first.y! - second.y!)).toBeGreaterThan(first.radius + second.radius);
+    }));
+    expect(nodes.slice(3).every(({ x, fx }) => fx === x)).toBe(true);
+
+    build({ ...input, expandedSessionIds: new Set() });
+    Object.assign(cache.get('a')!, { x: 5000, fx: 5000 });
+    expect(build(input).nodes[3].x!).toBeGreaterThan(4800);
+  });
+
   test('the same node object comes back, which is where the position lives', () => {
     const cache = new Map<string, SessionMapGraphNode>();
     const [first] = build({ sessions: [session('a')], cache }).nodes;
