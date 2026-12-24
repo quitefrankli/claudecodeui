@@ -423,6 +423,16 @@ function ChatInterface({
 
   usePaletteOpsRegister({ insertComposerText });
 
+  // Sends a ready-made request. What the user is writing is never sent along:
+  // then the request is added to it instead.
+  const askAgent = useCallback((text: string) => {
+    if (!input.trim() && attachedFiles.length === 0) {
+      handleVoiceTranscript(text, true);
+    } else {
+      insertComposerText(text);
+    }
+  }, [attachedFiles, handleVoiceTranscript, input, insertComposerText]);
+
   // Puts the caret under a quote that was just handed to the composer. The
   // quote may not be in the textarea yet — one taken to a new session arrives
   // with that session's draft, a few renders later — so this waits for it,
@@ -753,6 +763,8 @@ function ChatInterface({
           onStopTask={handleStopTask}
           newSessionProjectId={routeSessionId || selectedSession || currentSessionId ? null : selectedProject.projectId}
           sessionWorktree={workspace?.worktree}
+          mergeSessionId={selectedSession?.id}
+          onAskAgent={askAgent}
           queuedDraft={queuedDraft}
           backgroundSendPrompt={backgroundSendPrompt}
           onResolveBackgroundSendPrompt={resolveBackgroundSendPrompt}

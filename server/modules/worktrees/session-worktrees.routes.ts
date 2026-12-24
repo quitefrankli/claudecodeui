@@ -1,12 +1,13 @@
 import express from 'express';
 
+import type { createSessionWorktreeMergeService } from '@/modules/worktrees/services/session-worktree-merge.service.js';
 import type { createSessionWorktreeService } from '@/modules/worktrees/services/session-worktree.service.js';
 import { AppError, asyncHandler, createApiSuccessResponse } from '@/shared/utils.js';
 
 type SessionWorktreesRouterServices = Pick<
   ReturnType<typeof createSessionWorktreeService>,
   'readSettings' | 'saveSettings' | 'getForSession'
-> & { resolveProjectPath(projectId: string): string };
+> & ReturnType<typeof createSessionWorktreeMergeService> & { resolveProjectPath(projectId: string): string };
 
 /** Used by the worktrees module to serve `/api/worktrees/sessions`. */
 export function createSessionWorktreesRouter(services: SessionWorktreesRouterServices): express.Router {
@@ -47,6 +48,24 @@ export function createSessionWorktreesRouter(services: SessionWorktreesRouterSer
     '/:sessionId',
     asyncHandler(async (req, res) => {
       res.json(createApiSuccessResponse({ worktree: services.getForSession(String(req.params.sessionId)) }));
+    }),
+  );
+
+  router.get(
+    '/:sessionId/merge',
+    asyncHandler(async (req, res) => {
+      res.json(createApiSuccessResponse(await services.getMergeState(String(req.params.sessionId))));
+    }),
+  );
+
+  router.post(
+    '/:sessionId/merge',
+    asyncHandler(async (req, res) => {
+      const { targetBranch } = (req.body ?? {}) as Record<string, unknown>;
+      if (typeof targetBranch !== 'string' || !targetBranch) {
+        throw new AppError('targetBranch is required', { code: 'INVALID_REQUEST_BODY', statusCode: 400 });
+      }
+      res.json(createApiSuccessResponse(await services.mergeSession(String(req.params.sessionId), targetBranch)));
     }),
   );
 

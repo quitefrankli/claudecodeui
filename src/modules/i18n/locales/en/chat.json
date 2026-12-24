@@ -544,5 +544,29 @@
     "folder": "Folder",
     "copyPath": "Copy folder path",
     "pathCopied": "Copied"
+  },
+  "sessionMerge": {
+    "button": "Merge",
+    "buttonCount": "Merge {{count}}",
+    "title": "Merge this session's work into the project",
+    "merge_one": "Merge {{count}} commit into {{branch}}",
+    "merge_other": "Merge {{count}} commits into {{branch}}",
+    "merging": "Merging…",
+    "merged_one": "Merged {{count}} commit into {{branch}}.",
+    "merged_other": "Merged {{count}} commits into {{branch}}.",
+    "local": "This is a local merge. Nothing is pushed.",
+    "nothing": "There are no commits to merge into {{branch}} yet.",
+    "otherBranch": "This session started from {{base}}, but the project folder is now on {{branch}}.",
+    "noBranch": "No branch is checked out in the project folder. Check one out to merge into it.",
+    "busy": "The agent is still working. You can merge when it is done.",
+    "uncommitted_one": "This session has {{count}} file with uncommitted changes.",
+    "uncommitted_other": "This session has {{count}} files with uncommitted changes.",
+    "projectUncommitted_one": "The project folder has {{count}} file with uncommitted changes. Commit or stash them first.",
+    "projectUncommitted_other": "The project folder has {{count}} files with uncommitted changes. Commit or stash them first.",
+    "askCommit": "Ask the agent to commit",
+    "askResolve": "Ask the agent to resolve",
+    "commitPrompt": "Please commit your uncommitted changes on this branch. Leave out files that do not belong in the repository.",
+    "resolvePrompt": "Please merge the local branch `{{branch}}` into this branch, resolve the conflicts so that both sides keep working, check the result, and commit the merge. These files conflict: {{files}}",
+    "loadFailed": "Could not check the session's branch: {{message}}"
   }
 }

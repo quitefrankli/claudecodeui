@@ -8,6 +8,7 @@ import {
   deleteOrArchiveProject,
   restoreArchivedProject,
 } from '@/modules/projects/index.js';
+import { chatRunRegistry } from '@/modules/websocket/index.js';
 import type {
   WorktreeFileSystem,
   WorktreeProjectGateway,
@@ -15,6 +16,7 @@ import type {
 } from '@/shared/types.js';
 import { AppError } from '@/shared/utils.js';
 import { createSessionWorktreeService } from '@/modules/worktrees/services/session-worktree.service.js';
+import { createSessionWorktreeMergeService } from '@/modules/worktrees/services/session-worktree-merge.service.js';
 import { createWorktree } from '@/modules/worktrees/services/worktree-create.service.js';
 import { createAndOpenWorktree } from '@/modules/worktrees/services/worktree-create-and-open.service.js';
 import { runGitCommand } from '@/modules/worktrees/services/worktree-git.service.js';
@@ -132,6 +134,14 @@ export const sessionWorktreeService = createSessionWorktreeService({
   logError: (message, error) => console.error(message, error),
 });
 
+const sessionWorktreeMergeService = createSessionWorktreeMergeService({
+  runGit: runGitCommand,
+  getWorktree: (sessionId) => sessionWorktreesDb.getBySessionId(sessionId),
+  pathExists: worktreeFileSystem.pathExists,
+  isBusy: (sessionId) => chatRunRegistry.isProcessing(sessionId)
+    || sessionWorktreeService.waitForSetup(sessionId) !== null,
+});
+
 /**
  * Worktrees router mounted by the server entrypoint at `/api/worktrees`.
  *
@@ -141,5 +151,6 @@ export const sessionWorktreeService = createSessionWorktreeService({
 export const worktreesRoutes = createWorktreesRouter(worktreeServices);
 worktreesRoutes.use('/sessions', createSessionWorktreesRouter({
   ...sessionWorktreeService,
+  ...sessionWorktreeMergeService,
   resolveProjectPath: worktreeServices.resolveProjectPath,
 }));

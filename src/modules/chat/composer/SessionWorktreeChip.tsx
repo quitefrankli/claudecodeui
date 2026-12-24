@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, Copy, Folder, GitBranch, Loader2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { useComposerMenuAnchor } from '@/modules/chat/hooks/useComposerMenuAnchor';
+import ChipPopover from '@/modules/chat/composer/ChipPopover';
 import { api, readApiJson } from '@/shared/api';
 import type { SessionWorktree } from '@/shared/types';
 import { cn, copyTextToClipboard } from '@/shared/utils';
@@ -32,75 +30,6 @@ const FIELD_CLASS = 'mt-1 w-full rounded-md border border-border/60 bg-backgroun
 
 const parseFileList = (text: string) => text.split('\n').map((line) => line.trim()).filter(Boolean);
 const getErrorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-/** The chip's button and the popover it opens above itself, shared by both kinds of chip. */
-function ChipPopover({ icon, label, title, isOpen, onOpen, onClose, hasWarning = false, children }: {
-  icon: ReactNode;
-  label: string;
-  title: string;
-  isOpen: boolean;
-  onOpen: () => void;
-  onClose: () => void;
-  hasWarning?: boolean;
-  children: ReactNode;
-}) {
-  const { triggerRef, menuRef, anchor, updateAnchor } = useComposerMenuAnchor(isOpen, onClose);
-  const width = Math.min(360, window.innerWidth - 16);
-  const isShown = isOpen && anchor !== null;
-
-  // The popover sits at the end of the page, so the keyboard has to be taken there.
-  useEffect(() => {
-    if (isShown) {
-      menuRef.current?.focus();
-    }
-  }, [isShown, menuRef]);
-
-  return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => {
-          if (isOpen) {
-            onClose();
-            return;
-          }
-          updateAnchor();
-          onOpen();
-        }}
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        aria-label={title}
-        title={title}
-        className="inline-flex h-8 min-w-0 max-w-28 items-center gap-1.5 rounded-lg border border-border/70 bg-background/70 px-2 text-xs text-muted-foreground shadow-sm transition-colors hover:border-primary/25 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-48"
-      >
-        {icon}
-        <span className="truncate">{label}</span>
-        {hasWarning && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />}
-      </button>
-
-      {isShown && createPortal(
-        <div
-          ref={menuRef}
-          role="dialog"
-          aria-label={title}
-          tabIndex={-1}
-          className="fixed z-[100] space-y-3 overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover p-3 text-sm text-popover-foreground shadow-xl outline-none"
-          style={{
-            width,
-            // Near the chip, and kept on screen.
-            left: Math.max(8, Math.min(window.innerWidth - anchor.right - 120, window.innerWidth - width - 8)),
-            bottom: anchor.bottom,
-            maxHeight: anchor.maxHeight,
-          }}
-        >
-          {children}
-        </div>,
-        document.body,
-      )}
-    </>
-  );
-}
 
 function NewSessionChip({ projectId }: { projectId: string }) {
   const { t } = useTranslation('chat');

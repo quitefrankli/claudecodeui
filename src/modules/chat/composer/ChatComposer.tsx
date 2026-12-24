@@ -36,6 +36,7 @@ import TokenUsageSummary from '@/modules/chat/composer/TokenUsageSummary';
 import QueuedMessageCard from '@/modules/chat/composer/QueuedMessageCard';
 import SteeredMessageCard from '@/modules/chat/composer/SteeredMessageCard';
 import AgentMap from '@/modules/chat/composer/AgentMap';
+import SessionMergeButton from '@/modules/chat/composer/SessionMergeButton';
 import SessionWorktreeChip from '@/modules/chat/composer/SessionWorktreeChip';
 import BackgroundSendDialog from '@/modules/chat/composer/BackgroundSendDialog';
 import { ScheduleMessagePopover } from '@/modules/chat/composer/ScheduleMessagePopover';
@@ -94,6 +95,10 @@ type ChatComposerProps = {
   newSessionProjectId?: string | null;
   /** The worktree of the open session, when it has one. */
   sessionWorktree?: SessionWorktree | null;
+  /** The open session, whose commits can be merged into its project when it has a worktree. */
+  mergeSessionId?: string | null;
+  /** Sends a message to the agent, or adds it to one that is being written. */
+  onAskAgent?: (text: string) => void;
   queuedDraft: QueuedDraft | null;
   backgroundSendPrompt: BackgroundSendPrompt | null;
   onResolveBackgroundSendPrompt: (choice: BackgroundSendChoice) => void;
@@ -187,6 +192,8 @@ export default function ChatComposer({
   onStopTask,
   newSessionProjectId = null,
   sessionWorktree = null,
+  mergeSessionId,
+  onAskAgent,
   queuedDraft,
   backgroundSendPrompt,
   onResolveBackgroundSendPrompt,
@@ -537,6 +544,15 @@ export default function ChatComposer({
             )}
 
             <SessionWorktreeChip newSessionProjectId={newSessionProjectId} worktree={sessionWorktree} />
+
+            {mergeSessionId && sessionWorktree && onAskAgent && (
+              <SessionMergeButton
+                key={mergeSessionId}
+                sessionId={mergeSessionId}
+                isBusy={isLoading || sessionWorktree.isSettingUp}
+                onAskAgent={onAskAgent}
+              />
+            )}
 
             {onClearContext && (
               <PromptInputButton
