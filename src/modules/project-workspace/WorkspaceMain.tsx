@@ -36,7 +36,7 @@ type PendingFileOpen = {
 type WorkspaceMainProps = {
   selectedProject: Project | null;
   selectedSession: ProjectSession | null;
-  /** Sessions waiting on the user, which the map marks. */
+  /** Sessions waiting on the user, which the map and the commit graph mark. */
   attentionSessionIds: ReadonlySet<string>;
   /** The session id the route names, so the composer never mistakes "not resolved yet" for "brand-new chat". */
   routeSessionId?: string | null;
@@ -230,6 +230,11 @@ function WorkspaceMain({
     }
   }, [isMobile, onNavigateToSession, setActiveTab]);
 
+  const openSessionInChat = useCallback((sessionId: string) => {
+    onNavigateToSession(sessionId);
+    setActiveTab('chat');
+  }, [onNavigateToSession, setActiveTab]);
+
   // Stable so React.memo(ChatInterface) can bail out: an inline arrow here made
   // every WorkspaceMain render re-render the whole chat tree, including during
   // an editor-divider drag.
@@ -405,6 +410,9 @@ function WorkspaceMain({
                     onFileOpen={openWorkspaceFile}
                     onProjectSelect={onProjectSelect}
                     onProjectsRefresh={refreshProjectsAndWorkspace}
+                    selectedSessionId={selectedSessionId}
+                    attentionSessionIds={attentionSessionIds}
+                    onOpenSession={openSessionInChat}
                   />
                 </div>
               )}

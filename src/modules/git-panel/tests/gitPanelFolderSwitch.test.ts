@@ -38,7 +38,7 @@ beforeEach(() => pending.clear());
 test('answers for a session that was left do not reach the one on screen', async () => {
   const onFileOpen = vi.fn();
   const { result, rerender } = renderHook(
-    ({ project }) => useGitPanelController({ selectedProject: project, activeView: 'changes', onFileOpen }),
+    ({ project }) => useGitPanelController({ selectedProject: project, onFileOpen }),
     { initialProps: { project: FIRST } },
   );
   act(() => {

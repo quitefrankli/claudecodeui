@@ -70,6 +70,21 @@ export const sessionWorktreesDb = {
     return row ?? null;
   },
 
+  /** Every session that has a worktree and is not archived, latest activity first. */
+  listSessions() {
+    return getConnection().prepare(
+      `SELECT sessions.session_id, sessions.custom_name, sessions.provider,
+              session_worktrees.worktree_path, session_worktrees.project_path, session_worktrees.base_commit
+       FROM sessions JOIN session_worktrees ON sessions.worktree_path = session_worktrees.worktree_path
+       WHERE sessions.isArchived = 0
+       ORDER BY sessions.updated_at DESC, sessions.session_id`
+    ).all() as (Pick<SessionWorktreeRow, 'worktree_path' | 'project_path' | 'base_commit'> & {
+      session_id: string;
+      custom_name: string | null;
+      provider: string;
+    })[];
+  },
+
   /** Whether another session that is not archived, such as a fork, runs in this worktree. */
   isUsedByOtherSession(worktreePath: string, sessionId: string): boolean {
     return getConnection()

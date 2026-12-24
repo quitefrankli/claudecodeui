@@ -1787,3 +1787,29 @@ export function readChildProcessIds(): Map<number, number[]> {
 }
 
 // ---------------------------
+
+/**
+ * Maps `inputs` in order with at most `concurrency` calls running at once. For
+ * work that starts processes, such as git in every worktree of a repository.
+ */
+export async function mapWithConcurrency<TInput, TOutput>(
+  inputs: TInput[],
+  concurrency: number,
+  mapper: (input: TInput, index: number) => Promise<TOutput>,
+): Promise<TOutput[]> {
+  const results = new Array<TOutput>(inputs.length);
+  let nextIndex = 0;
+
+  async function worker(): Promise<void> {
+    while (nextIndex < inputs.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      results[index] = await mapper(inputs[index], index);
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, inputs.length) }, () => worker()),
+  );
+  return results;
+}

@@ -176,7 +176,19 @@
     "files": "文件",
     "added": "新增",
     "removed": "删除",
-    "changedFiles": "变更的文件"
+    "changedFiles": "变更的文件",
+    "session": {
+      "open": "打开此会话",
+      "madeBy": "由会话“{{title}}”提交",
+      "noCommits": "暂无可合并的内容",
+      "unmerged_one": "{{count}} 个提交待合并",
+      "unmerged_other": "{{count}} 个提交待合并",
+      "merged": "已合并",
+      "uncommitted_one": "{{count}} 个未提交的文件",
+      "uncommitted_other": "{{count}} 个未提交的文件",
+      "running": "运行中",
+      "unseen": "未查看"
+    }
   },
   "newBranch": {
     "title": "创建新分支",

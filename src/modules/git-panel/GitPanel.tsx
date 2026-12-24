@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useGitPanelController } from '@/modules/git-panel/hooks/useGitPanelController';
+import { useSessionBranches } from '@/modules/git-panel/hooks/useSessionBranches';
 import { useRevertLocalCommit } from '@/modules/git-panel/hooks/useRevertLocalCommit';
 import type { ConfirmationRequest, FileOpenHandler, GitPanelView, Project } from '@/shared/types';
 import { getChangedFileCount } from '@/modules/git-panel/utils/gitPanelUtils';
@@ -23,6 +24,11 @@ type GitPanelProps = {
   onProjectSelect?: (project: Project) => void;
   /** Silently re-syncs the sidebar project list after worktree projects are created/archived. */
   onProjectsRefresh?: () => void;
+  /** The session open in the chat, which the commit graph marks. */
+  selectedSessionId: string | null;
+  attentionSessionIds: ReadonlySet<string>;
+  /** Shows a session of the commit graph in the chat. */
+  onOpenSession: (sessionId: string) => void;
 };
 
 /** Exported through the git-panel barrel; the project-workspace module renders it as the source-control sidebar tab. */
@@ -32,6 +38,9 @@ export default function GitPanel({
   onFileOpen,
   onProjectSelect,
   onProjectsRefresh,
+  selectedSessionId,
+  attentionSessionIds,
+  onOpenSession,
 }: GitPanelProps) {
   const { t } = useTranslation();
   const [activeView, setActiveView] = useState<GitPanelView>('changes');
@@ -61,7 +70,8 @@ export default function GitPanel({
     isInitializingRepository,
     operationError,
     clearOperationError,
-    refreshAll,
+    refreshAll: refreshStatus,
+    fetchRecentCommits,
     switchBranch,
     createBranch,
     deleteBranch,
@@ -80,9 +90,20 @@ export default function GitPanel({
     openFile,
   } = useGitPanelController({
     selectedProject,
-    activeView,
     onFileOpen,
   });
+
+  const { sessionBranches, refreshHistory } = useSessionBranches({
+    isActive: activeView === 'history',
+    projectId: selectedProject?.projectId ?? null,
+    refreshCommits: fetchRecentCommits,
+  });
+  const refreshAll = useCallback(() => {
+    refreshStatus();
+    if (activeView === 'history') {
+      refreshHistory();
+    }
+  }, [activeView, refreshHistory, refreshStatus]);
 
   const { isRevertingLocalCommit, revertLatestLocalCommit } = useRevertLocalCommit({
     // `projectId` (DB primary key) is forwarded to the revert API which uses it
@@ -214,6 +235,10 @@ export default function GitPanel({
               // first response and refetches don't blank an existing list.
               isLoading={isLoading || (recentCommits.length === 0 && isLoadingCommits)}
               recentCommits={recentCommits}
+              sessionBranches={sessionBranches}
+              selectedSessionId={selectedSessionId}
+              attentionSessionIds={attentionSessionIds}
+              onOpenSession={onOpenSession}
               commitDiffs={commitDiffs}
               wrapText={wrapText}
               onFetchCommitDiff={fetchCommitDiff}

@@ -8,16 +8,19 @@ const LANE_WIDTH = 12;
 const NODE_ZONE_HEIGHT = 56;
 const NODE_Y = 28;
 const NODE_RADIUS = 3.5;
+const SESSION_RADIUS = 4.75;
 const STROKE_WIDTH = 2;
 
 const laneX = (lane: number) => lane * LANE_WIDTH + LANE_WIDTH / 2;
 
 type CommitGraphStripProps = {
   row: CommitGraphRow;
+  /** Set when the row is a session, which is drawn as a ring: dashed while it has uncommitted work. */
+  session?: { isRunning: boolean; hasUncommittedWork: boolean };
 };
 
-/** Rendered by CommitHistoryItem to draw the branch/merge graph rails beside one commit. */
-export default function CommitGraphStrip({ row }: CommitGraphStripProps) {
+/** Rendered by CommitHistoryItem and SessionHistoryItem to draw the branch/merge graph rails beside one row. */
+export default function CommitGraphStrip({ row, session }: CommitGraphStripProps) {
   const width = row.laneCount * LANE_WIDTH;
   const nodeX = laneX(row.nodeLane);
   const nodeColor = laneColor(row.nodeLane);
@@ -68,13 +71,31 @@ export default function CommitGraphStrip({ row }: CommitGraphStripProps) {
           />
         ))}
 
-        {/* Commit dot — slightly larger for merge/fork points */}
-        <circle
-          cx={nodeX}
-          cy={NODE_Y}
-          r={row.inbound.length > 0 || row.outbound.length > 0 ? NODE_RADIUS + 0.5 : NODE_RADIUS}
-          fill={nodeColor}
-        />
+        {session ? (
+          <>
+            {/* Filled, so the line below starts at the ring. */}
+            <circle
+              cx={nodeX}
+              cy={NODE_Y}
+              r={SESSION_RADIUS}
+              className="fill-background"
+              stroke={nodeColor}
+              strokeWidth={1.5}
+              strokeDasharray={session.hasUncommittedWork ? '2 1.5' : undefined}
+            />
+            {session.isRunning && (
+              <circle cx={nodeX} cy={NODE_Y} r={2} fill={nodeColor} className="animate-pulse" />
+            )}
+          </>
+        ) : (
+          // Commit dot — slightly larger for merge/fork points
+          <circle
+            cx={nodeX}
+            cy={NODE_Y}
+            r={row.inbound.length > 0 || row.outbound.length > 0 ? NODE_RADIUS + 0.5 : NODE_RADIUS}
+            fill={nodeColor}
+          />
+        )}
       </svg>
 
       {/* Rails continuing below the node zone (through expanded content) */}

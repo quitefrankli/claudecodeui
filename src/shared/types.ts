@@ -1270,6 +1270,20 @@ export type SessionWorktree = {
   isSettingUp: boolean;
 };
 
+/** Where a session with a worktree stands in its repository's commit graph; the git panel draws it as a node on top of `head`. */
+export type SessionBranch = {
+  sessionId: string;
+  title: string;
+  provider: string;
+  /** The commit its worktree is on. */
+  head: string;
+  /** The commits made on the session's own line, merged or not. */
+  commits: string[];
+  /** How many commits the branch in the project folder does not have. */
+  unmergedCommitCount: number;
+  uncommittedFileCount: number;
+};
+
 /** Pre-computed lane geometry for one row of the history commit graph, telling the graph strip which rails to draw above, through and below that commit's dot. */
 export type CommitGraphRow = {
   /** Lane the commit dot sits in. */

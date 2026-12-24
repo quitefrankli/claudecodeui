@@ -176,7 +176,19 @@
     "files": "檔案",
     "added": "新增",
     "removed": "刪除",
-    "changedFiles": "變更的檔案"
+    "changedFiles": "變更的檔案",
+    "session": {
+      "open": "開啟此工作階段",
+      "madeBy": "由工作階段「{{title}}」提交",
+      "noCommits": "尚無可合併的內容",
+      "unmerged_one": "{{count}} 個提交待合併",
+      "unmerged_other": "{{count}} 個提交待合併",
+      "merged": "已合併",
+      "uncommitted_one": "{{count}} 個未提交的檔案",
+      "uncommitted_other": "{{count}} 個未提交的檔案",
+      "running": "執行中",
+      "unseen": "未查看"
+    }
   },
   "newBranch": {
     "title": "建立新分支",

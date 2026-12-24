@@ -16,6 +16,7 @@ import type {
   WorktreeServices,
 } from '@/shared/types.js';
 import { AppError } from '@/shared/utils.js';
+import { createSessionBranchListService } from '@/modules/worktrees/services/session-branch-list.service.js';
 import { createSessionWorktreeService } from '@/modules/worktrees/services/session-worktree.service.js';
 import { createSessionWorktreeMergeService } from '@/modules/worktrees/services/session-worktree-merge.service.js';
 import { createWorktree } from '@/modules/worktrees/services/worktree-create.service.js';
@@ -155,5 +156,6 @@ export const worktreesRoutes = createWorktreesRouter(worktreeServices);
 worktreesRoutes.use('/sessions', createSessionWorktreesRouter({
   ...sessionWorktreeService,
   ...sessionWorktreeMergeService,
+  ...createSessionBranchListService({ runGit: runGitCommand, listSessions: () => sessionWorktreesDb.listSessions() }),
   resolveProjectPath: worktreeServices.resolveProjectPath,
 }));

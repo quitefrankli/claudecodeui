@@ -176,7 +176,19 @@
     "files": "Files",
     "added": "Added",
     "removed": "Removed",
-    "changedFiles": "Changed Files"
+    "changedFiles": "Changed Files",
+    "session": {
+      "open": "Open this session",
+      "madeBy": "Made by the session \"{{title}}\"",
+      "noCommits": "Nothing to merge yet",
+      "unmerged_one": "{{count}} commit to merge",
+      "unmerged_other": "{{count}} commits to merge",
+      "merged": "Merged",
+      "uncommitted_one": "{{count}} uncommitted file",
+      "uncommitted_other": "{{count}} uncommitted files",
+      "running": "Running",
+      "unseen": "Unseen"
+    }
   },
   "newBranch": {
     "title": "Create New Branch",

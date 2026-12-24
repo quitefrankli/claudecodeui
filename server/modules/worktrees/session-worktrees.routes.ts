@@ -1,5 +1,6 @@
 import express from 'express';
 
+import type { createSessionBranchListService } from '@/modules/worktrees/services/session-branch-list.service.js';
 import type { createSessionWorktreeMergeService } from '@/modules/worktrees/services/session-worktree-merge.service.js';
 import type { createSessionWorktreeService } from '@/modules/worktrees/services/session-worktree.service.js';
 import { AppError, asyncHandler, createApiSuccessResponse } from '@/shared/utils.js';
@@ -7,7 +8,7 @@ import { AppError, asyncHandler, createApiSuccessResponse } from '@/shared/utils
 type SessionWorktreesRouterServices = Pick<
   ReturnType<typeof createSessionWorktreeService>,
   'readSettings' | 'saveSettings' | 'getForSession'
-> & ReturnType<typeof createSessionWorktreeMergeService> & { resolveProjectPath(projectId: string): string };
+> & ReturnType<typeof createSessionWorktreeMergeService> & ReturnType<typeof createSessionBranchListService> & { resolveProjectPath(projectId: string): string };
 
 /** Used by the worktrees module to serve `/api/worktrees/sessions`. */
 export function createSessionWorktreesRouter(services: SessionWorktreesRouterServices): express.Router {
@@ -19,6 +20,14 @@ export function createSessionWorktreesRouter(services: SessionWorktreesRouterSer
     }
     return services.resolveProjectPath(project.trim());
   };
+
+  router.get(
+    '/',
+    asyncHandler(async (req, res) => {
+      const sessions = await services.listSessionBranches(resolveProject(req.query.project));
+      res.json(createApiSuccessResponse({ sessions }));
+    }),
+  );
 
   router.get(
     '/settings',

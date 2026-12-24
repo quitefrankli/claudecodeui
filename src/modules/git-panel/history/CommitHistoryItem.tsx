@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, GitBranch, Tag } from 'lucide-react';
+import { ChevronDown, ChevronRight, GitBranch, MessageSquare, Tag } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -46,6 +46,8 @@ type CommitHistoryItemProps = {
   isMobile: boolean;
   wrapText: boolean;
   graphRow?: CommitGraphRow;
+  /** Title of the session that made the commit. */
+  sessionTitle?: string;
   onToggle: () => void;
 };
 
@@ -57,6 +59,7 @@ export default function CommitHistoryItem({
   isMobile,
   wrapText,
   graphRow,
+  sessionTitle,
   onToggle,
 }: CommitHistoryItemProps) {
   const { t, i18n } = useTranslation();
@@ -98,6 +101,16 @@ export default function CommitHistoryItem({
                 {' \u2022 '}
                 {formatDate(commit.date, i18n.language)}
               </p>
+              {sessionTitle && (
+                <p
+                  className="mt-0.5 flex items-center gap-1 text-xs"
+                  style={{ color: badgeColor }}
+                  title={t('git:history.session.madeBy', { title: sessionTitle })}
+                >
+                  <MessageSquare className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{sessionTitle}</span>
+                </p>
+              )}
             </div>
             <span className="flex-shrink-0 font-mono text-sm text-muted-foreground/60">
               {commit.hash.substring(0, 7)}

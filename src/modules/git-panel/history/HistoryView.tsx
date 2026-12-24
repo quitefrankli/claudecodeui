@@ -2,24 +2,35 @@ import { History, RefreshCw } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { GitDiffMap, GitCommitSummary } from '@/shared/types';
+import type { GitDiffMap, GitCommitSummary, SessionBranch } from '@/shared/types';
 import { computeCommitGraph } from '@/modules/git-panel/utils/commitGraph';
+import { buildHistoryRows } from '@/modules/git-panel/utils/historyRows';
 import CommitHistoryItem from '@/modules/git-panel/history/CommitHistoryItem';
+import SessionHistoryItem from '@/modules/git-panel/history/SessionHistoryItem';
 
 type HistoryViewProps = {
   isMobile: boolean;
   isLoading: boolean;
   recentCommits: GitCommitSummary[];
+  /** Sessions with a worktree in this repository, drawn on the commit each is on. */
+  sessionBranches: SessionBranch[];
+  selectedSessionId: string | null;
+  attentionSessionIds: ReadonlySet<string>;
+  onOpenSession: (sessionId: string) => void;
   commitDiffs: GitDiffMap;
   wrapText: boolean;
   onFetchCommitDiff: (commitHash: string) => Promise<void>;
 };
 
-/** Rendered by GitPanel for the Commits tab, listing recent commits and their diffs. */
+/** Rendered by GitPanel for the Commits tab, drawing recent commits and the sessions working on them as one graph. */
 export default function HistoryView({
   isMobile,
   isLoading,
   recentCommits,
+  sessionBranches,
+  selectedSessionId,
+  attentionSessionIds,
+  onOpenSession,
   commitDiffs,
   wrapText,
   onFetchCommitDiff,
@@ -27,14 +38,16 @@ export default function HistoryView({
   const { t } = useTranslation();
   const [expandedCommits, setExpandedCommits] = useState<Set<string>>(new Set());
 
-  // Lane layout for the commit graph; rows align 1:1 with recentCommits.
+  const rows = useMemo(() => buildHistoryRows(recentCommits, sessionBranches), [recentCommits, sessionBranches]);
+
+  // Lane layout for the commit graph; its rows align 1:1 with `rows`.
   // Older API responses without `parents` degrade to plain rows (no strip).
   const graphRows = useMemo(() => {
     if (!recentCommits.some((commit) => commit.parents !== undefined)) {
       return null;
     }
-    return computeCommitGraph(recentCommits);
-  }, [recentCommits]);
+    return computeCommitGraph(rows);
+  }, [recentCommits, rows]);
 
   const toggleCommitExpanded = useCallback(
     (commitHash: string) => {
@@ -73,18 +86,28 @@ export default function HistoryView({
         </div>
       ) : (
         <div className={isMobile ? 'pb-4' : ''}>
-          {recentCommits.map((commit, index) => (
+          {rows.map((row, index) => (row.kind === 'session' ? (
+            <SessionHistoryItem
+              key={row.hash}
+              session={row.session}
+              graphRow={graphRows?.[index]}
+              isSelected={row.session.sessionId === selectedSessionId}
+              isUnseen={attentionSessionIds.has(row.session.sessionId)}
+              onOpen={() => onOpenSession(row.session.sessionId)}
+            />
+          ) : (
             <CommitHistoryItem
-              key={commit.hash}
-              commit={commit}
-              isExpanded={expandedCommits.has(commit.hash)}
-              diff={commitDiffs[commit.hash]}
+              key={row.hash}
+              commit={row.commit}
+              isExpanded={expandedCommits.has(row.hash)}
+              diff={commitDiffs[row.hash]}
               isMobile={isMobile}
               wrapText={wrapText}
               graphRow={graphRows?.[index]}
-              onToggle={() => toggleCommitExpanded(commit.hash)}
+              sessionTitle={row.session?.title}
+              onToggle={() => toggleCommitExpanded(row.hash)}
             />
-          ))}
+          )))}
         </div>
       )}
     </div>

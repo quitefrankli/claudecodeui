@@ -415,6 +415,8 @@ export const api = {
     // The worktree one session runs in; `worktree` is null when it uses the project folder.
     forSession: (sessionId: string) =>
       get(`/api/worktrees/sessions/${encodeURIComponent(sessionId)}`),
+    // Every session with a worktree in the project's repository, for the commit graph.
+    sessionBranches: (projectId: string) => get(`/api/worktrees/sessions${query({ project: projectId })}`),
     // Merging a session's commits into the branch its project folder is on. The
     // merge is refused when that is no longer the branch the user was shown.
     sessionMergeState: (sessionId: string) =>

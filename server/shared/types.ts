@@ -1615,6 +1615,23 @@ export type ProjectIsolationSettings = {
  */
 export type UnmergedWorkChoice = 'ask' | 'keep' | 'delete';
 
+/**
+ * Where a session with a worktree stands in its repository's commit graph.
+ * Listed by the Worktrees module for the Git panel.
+ */
+export type SessionBranch = {
+  sessionId: string;
+  title: string;
+  provider: string;
+  /** The commit its worktree is on. */
+  head: string;
+  /** The commits made on the session's own line, merged or not, newest first. */
+  commits: string[];
+  /** How many commits the branch in the project folder does not have. */
+  unmergedCommitCount: number;
+  uncommittedFileCount: number;
+};
+
 /** What became of a session's worktree when the session was archived or deleted. */
 export type SessionWorktreeRelease = 'none' | 'removed' | 'kept';
 

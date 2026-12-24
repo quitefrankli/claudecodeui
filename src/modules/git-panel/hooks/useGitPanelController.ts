@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '@/shared/api';
-import type { FileOpenHandler, GitApiErrorResponse, GitCommitSummary, GitDiffMap, GitFileDiffResponse, GitOperationResponse, GitPanelView, GitRemoteStatus, GitStatusResponse, Project } from '@/shared/types';
+import type { FileOpenHandler, GitApiErrorResponse, GitCommitSummary, GitDiffMap, GitFileDiffResponse, GitOperationResponse, GitRemoteStatus, GitStatusResponse, Project } from '@/shared/types';
 import { getAllChangedFiles } from '@/modules/git-panel/utils/gitPanelUtils';
 import { useSelectedProvider } from '@/shared/hooks/useSelectedProvider';
 
 const DEFAULT_BRANCH = 'main';
 // High enough for the commit graph to show meaningful branch structure.
-const RECENT_COMMITS_LIMIT = 50;
+// The most the server gives: every session's branch adds commits to the list.
+const RECENT_COMMITS_LIMIT = 100;
 
 type UseGitPanelControllerOptions = {
   selectedProject: Project | null;
-  activeView: GitPanelView;
   onFileOpen?: FileOpenHandler;
 };
 
@@ -39,6 +39,7 @@ type GitPanelController = {
   operationError: string | null;
   clearOperationError: () => void;
   refreshAll: () => void;
+  fetchRecentCommits: () => Promise<void>;
   switchBranch: (branchName: string) => Promise<boolean>;
   createBranch: (branchName: string) => Promise<boolean>;
   deleteBranch: (branchName: string, force?: boolean) => Promise<boolean>;
@@ -100,7 +101,6 @@ async function readJson<T>(response: Response, signal?: AbortSignal): Promise<T>
 
 export function useGitPanelController({
   selectedProject,
-  activeView,
   onFileOpen,
 }: UseGitPanelControllerOptions): GitPanelController {
   const [gitStatus, setGitStatus] = useState<GitStatusResponse | null>(null);
@@ -833,13 +833,6 @@ export function useGitPanelController({
     };
   }, [fetchBranches, fetchGitStatus, fetchRemoteStatus, selectedProject]);
 
-  useEffect(() => {
-    if (!selectedProject || activeView !== 'history') {
-      return;
-    }
-    void fetchRecentCommits();
-  }, [activeView, fetchRecentCommits, selectedProject]);
-
   return {
     gitStatus,
     gitDiff,
@@ -865,6 +858,8 @@ export function useGitPanelController({
     operationError,
     clearOperationError,
     refreshAll,
+    /** Not part of `refreshAll`: only the History view shows them, and loads them itself. */
+    fetchRecentCommits,
     switchBranch,
     createBranch,
     deleteBranch,
