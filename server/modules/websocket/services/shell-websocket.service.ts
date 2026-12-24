@@ -123,6 +123,14 @@ export function endUnusedShellsForSession(appSessionId: string): void {
   }
 }
 
+/**
+ * How many terminals the user has run something in and not closed. Used by the
+ * server entrypoint, so an update does not restart the server under them.
+ */
+export function countShellsInUse(): number {
+  return Array.from(ptySessionsMap.values()).filter((entry) => entry.hasSubmittedInput).length;
+}
+
 function normalizeDetectedUrl(url: string): string | null {
   const cleanedUrl = url.trim().replace(TRAILING_URL_PUNCTUATION_REGEX, '');
   if (!cleanedUrl) {

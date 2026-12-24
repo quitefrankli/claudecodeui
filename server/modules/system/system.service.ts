@@ -32,7 +32,7 @@ export function createSystemUpdateService(dependencies: SystemUpdateDependencies
       const updateCommand = dependencies.isPlatform
         ? 'npm run update:platform'
         : dependencies.installMode === 'git'
-          ? 'git checkout main && git pull && npm install'
+          ? 'git checkout fork && git pull && npm install'
           : 'npm install -g https://github.com/quitefrankli/claudecodeui/releases/latest/download/claudecodeui-fork.tgz';
       const workingDirectory = dependencies.isPlatform || dependencies.installMode === 'git'
         ? dependencies.appRoot

@@ -31,6 +31,7 @@ import {
   subscribeToChatDrafts,
   writeDraftText,
 } from '@/shared/chatDrafts';
+import { usePageReloadHold } from '@/shared/hooks/usePageReloadHold';
 import { escapeRegExp } from '@/modules/chat/utils/chatFormatting';
 import { describeBackgroundTask, ownBackgroundTasks } from '@/modules/chat/utils/backgroundTasks';
 import { useFileMentions } from '@/modules/chat/hooks/useFileMentions';
@@ -308,6 +309,7 @@ export function useChatComposerState({
   });
   const input = inputState.value;
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
+  usePageReloadHold(attachedFiles.length > 0);
   // Files the latest attach attempt refused. They never become attachments, so
   // the composer lists them in their own notice; without it a refused file just
   // vanishes from a multi-file pick.

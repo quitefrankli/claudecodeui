@@ -16,7 +16,7 @@ import {
     providerRuntimeService,
     reapOrphanedOpenCodeServers,
 } from '@/modules/providers/index.js';
-import { chatRunRegistry, createWebSocketServer } from '@/modules/websocket/index.js';
+import { chatRunRegistry, countShellsInUse, createWebSocketServer } from '@/modules/websocket/index.js';
 
 import { getConnectableHost } from '../shared/networkHosts.js';
 
@@ -79,6 +79,20 @@ const systemRoutes = createSystemModule({
     appRoot: APP_ROOT,
     installMode,
     isPlatform: IS_PLATFORM,
+    runningVersion: RUNNING_VERSION,
+    getLiveWork: () => ({
+        sessions: providerRuntimeService.countLiveSessions(),
+        terminals: countShellsInUse(),
+    }),
+    prepareRestart: async () => {
+        // No new work may start from here on: it would be cut off right away.
+        // Browsers reconnect by themselves and find the new server.
+        closeScheduledMessageDispatcher();
+        server.close();
+        server.closeAllConnections();
+        webSocketServer.clients.forEach((client) => client.terminate());
+        await stopRuntimeServices();
+    },
 });
 console.log('SERVER_PORT from env:', process.env.SERVER_PORT);
 
@@ -104,7 +118,7 @@ const agentRoutes = createAgentModule({
 // (agents, workflows, backgrounded commands) is still reporting through it.
 chatRunRegistry.setRetentionGuard((sessionId) => providerRuntimeService.hasBackgroundWork(sessionId));
 
-createWebSocketServer(server, {
+const webSocketServer = createWebSocketServer(server, {
     verifyClient: {
         isPlatform: IS_PLATFORM,
         authenticateWebSocket,
@@ -356,6 +370,26 @@ async function removeLocalServerMarker() {
     }
 }
 
+/** Releases what the server holds outside its own process, before it exits or restarts into an update. */
+async function stopRuntimeServices() {
+    keepAwakeService.shutdown();
+    try {
+        await browserUseService.stopAllSessions();
+    } catch (err) {
+        console.error('[Browser] Error stopping sessions during shutdown:', getErrorMessage(err));
+    }
+    try {
+        await stopAllPlugins();
+    } catch (err) {
+        console.error('[Plugins] Error stopping plugins during shutdown:', getErrorMessage(err));
+    }
+    try {
+        await removeLocalServerMarker();
+    } catch (err) {
+        console.error('[Local Server] Error removing server marker during shutdown:', getErrorMessage(err));
+    }
+}
+
 // Initialize database and start server
 async function startServer() {
     try {
@@ -427,22 +461,7 @@ async function startServer() {
         closeScheduledMessageDispatcher();
         // Clean up plugin processes on shutdown
         const shutdownRuntimeServices = async () => {
-            keepAwakeService.shutdown();
-            try {
-                await browserUseService.stopAllSessions();
-            } catch (err) {
-                console.error('[Browser] Error stopping sessions during shutdown:', getErrorMessage(err));
-            }
-            try {
-                await stopAllPlugins();
-            } catch (err) {
-                console.error('[Plugins] Error stopping plugins during shutdown:', getErrorMessage(err));
-            }
-            try {
-                await removeLocalServerMarker();
-            } catch (err) {
-                console.error('[Local Server] Error removing server marker during shutdown:', getErrorMessage(err));
-            }
+            await stopRuntimeServices();
             process.exit(0);
         };
         process.on('SIGTERM', () => void shutdownRuntimeServices());

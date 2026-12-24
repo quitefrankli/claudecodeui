@@ -313,6 +313,22 @@
     "unexpectedResponse": "The update endpoint returned an unexpected response (HTTP {{status}}). Update manually with the command below.",
     "connectionInterrupted": "Connection to the server was interrupted — it is likely restarting to apply the update.",
     "unknownError": "Unknown error",
+    "auto": {
+      "explain": "The new version installs in the background while you keep working. The server restarts once no session or terminal is in use, and this page then refreshes by itself.",
+      "installing": "Installing the update...",
+      "installed": "Version {{version}} is installed.",
+      "waitingFor": "The server restarts when these are done:",
+      "sessions_one": "{{count}} running session",
+      "sessions_other": "{{count}} running sessions",
+      "terminals_one": "{{count}} terminal in use",
+      "terminals_other": "{{count}} terminals in use",
+      "restartNow": "Restart now",
+      "restartNowHint": "Restarting now stops them. The chats are kept, and you can continue them afterwards.",
+      "aboutToRestart": "Nothing is running. Restarting in a moment...",
+      "restarting": "Restarting...",
+      "footerWaiting": "Update waits for running work",
+      "cameBackUnchanged": "The server restarted, but still runs the old version. Its log says why."
+    },
     "refreshNow": "Refreshing the window now...",
     "refreshIn_one": "This will refresh the window in {{count}} second. If the update doesn't apply, RESTART the environment.",
     "refreshIn_other": "This will refresh the window in {{count}} seconds. If the update doesn't apply, RESTART the environment."

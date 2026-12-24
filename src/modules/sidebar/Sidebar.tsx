@@ -11,6 +11,7 @@ import { useBackgroundSessionIdSet, useBusySessionIdSet } from '@/shared/context
 import type { LLMProvider, LoadingProgress, MCPServerStatus, Project, ProjectSession, SidebarProjectListProps } from '@/shared/types';
 import SidebarCollapsed from '@/modules/sidebar/SidebarCollapsed';
 import SidebarContent from '@/modules/sidebar/SidebarContent';
+import { useSelfUpdate } from '@/modules/version-upgrade';
 import SidebarModals from '@/modules/sidebar/SidebarModals';
 import { SessionPinsProvider } from '@/modules/sidebar/SessionPinsProvider';
 
@@ -71,6 +72,13 @@ function Sidebar({
     'quitefrankli',
     'claudecodeui',
   );
+  const selfUpdate = useSelfUpdate();
+  // Replaces the footer's "Update available" while an update is under way.
+  const updateProgress = !selfUpdate.isActive || !selfUpdate.status
+    ? null
+    : selfUpdate.status.phase === 'waiting' && selfUpdate.status.live.sessions + selfUpdate.status.live.terminals > 0
+      ? t('common:versionUpdate.auto.footerWaiting')
+      : t(`common:versionUpdate.auto.${selfUpdate.status.phase === 'installing' ? 'installing' : 'restarting'}`);
   const preferences = useUiPreferences();
   const setPreference = useSetUiPreference();
   const { sidebarVisible } = preferences;
@@ -264,6 +272,7 @@ function Sidebar({
         currentVersion={currentVersion}
         latestVersion={latestVersion}
         installMode={installMode}
+        selfUpdate={selfUpdate}
         t={t}
       />
 
@@ -347,6 +356,7 @@ function Sidebar({
             onCreateProject={() => setShowNewProject(true)}
             onCollapseSidebar={handleCollapseSidebar}
             updateAvailable={updateAvailable}
+            updateProgress={updateProgress}
             restartRequired={restartRequired}
             releaseInfo={releaseInfo}
             latestVersion={latestVersion}

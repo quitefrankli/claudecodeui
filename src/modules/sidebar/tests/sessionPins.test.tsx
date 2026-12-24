@@ -66,7 +66,7 @@ const contentProps = (mode: 'projects' | 'conversations'): ComponentProps<typeof
   onRestoreArchivedProject: noop, onLoadMoreRecentConversations: noop, onRetryRecentConversations: noop,
   onArchivedSessionClick: noop, onRestoreArchivedSession: noop, onDeleteArchivedSession: noop,
   onConversationResultClick: noop, onRefresh: noop, isRefreshing: false, onCreateProject: noop,
-  onCollapseSidebar: noop, updateAvailable: false, restartRequired: false, releaseInfo: null,
+  onCollapseSidebar: noop, updateAvailable: false, updateProgress: null, restartRequired: false, releaseInfo: null,
   latestVersion: null, currentVersion: '1.37.4', onShowVersionModal: noop, onShowSettings: noop,
   projectListProps: listProps, t,
 });

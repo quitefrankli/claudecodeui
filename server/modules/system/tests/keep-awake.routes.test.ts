@@ -9,6 +9,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { AppError } from '@/shared/utils.js';
 
 import { createKeepAwakeService } from '../keep-awake.service.js';
+import type { createSelfUpdateService } from '../self-update.service.js';
 import { createSystemRouter } from '../system.routes.js';
 import type { createSystemUpdateService } from '../system.service.js';
 
@@ -33,8 +34,9 @@ async function withSystemServer(
   });
   keepAwakeService.initialize();
   const systemUpdateService = {} as ReturnType<typeof createSystemUpdateService>;
+  const selfUpdateService = {} as ReturnType<typeof createSelfUpdateService>;
 
-  const app = express().use(express.json()).use('/api/system', createSystemRouter(systemUpdateService, keepAwakeService));
+  const app = express().use(express.json()).use('/api/system', createSystemRouter(systemUpdateService, keepAwakeService, selfUpdateService));
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     const appError = error instanceof AppError ? error : new AppError('Internal server error');
     res.status(appError.statusCode).json({ success: false, error: { code: appError.code, message: appError.message } });

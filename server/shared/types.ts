@@ -1949,3 +1949,17 @@ export type CliApplication = {
 export type SandboxCommandService = {
   execute(argumentsList: string[]): Promise<number>;
 };
+
+//----------------- SERVER UPDATE ------------
+
+/**
+ * What restarting the server would interrupt, since agents and terminals are
+ * its child processes. The server entrypoint counts it and the system module
+ * waits for both numbers to reach zero before it restarts into an update.
+ */
+export type LiveWork = {
+  sessions: number;
+  terminals: number;
+};
+
+// ---------------------------

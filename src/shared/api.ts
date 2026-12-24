@@ -667,6 +667,10 @@ export const api = {
 
   system: {
     update: () => post('/api/system/update'),
+    // The update that installs beside the running version and restarts by itself.
+    selfUpdate: () => get('/api/system/self-update'),
+    startSelfUpdate: () => post('/api/system/self-update'),
+    restartIntoUpdate: () => post('/api/system/self-update/restart'),
     // Whether the computer running the server is kept awake while agents work.
     keepAwake: () => get('/api/system/keep-awake'),
     saveKeepAwake: (enabled: boolean) => put('/api/system/keep-awake', { enabled }),

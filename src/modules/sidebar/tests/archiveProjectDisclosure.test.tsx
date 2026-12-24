@@ -82,7 +82,7 @@ test('archive disclosures hide only their own sessions and keep workspace restor
     isRefreshing: false,
     onCreateProject: noop,
     onCollapseSidebar: noop,
-    updateAvailable: false,
+    updateAvailable: false, updateProgress: null,
     restartRequired: false,
     releaseInfo: null,
     latestVersion: null,

@@ -34,7 +34,7 @@ test('git installations update from the application root', async () => {
   const result = await service.updateSystem();
 
   assert.deepEqual(calls, [[
-    'git checkout main && git pull && npm install',
+    'git checkout fork && git pull && npm install',
     '/app/cloudcli',
     dependencies.environment,
   ]]);
