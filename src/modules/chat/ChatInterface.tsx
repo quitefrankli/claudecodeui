@@ -18,6 +18,7 @@ import type {
   QuoteReference,
   SessionEstablishedContext,
   SessionNavigationOptions,
+  SessionWorkspace,
 } from '@/shared/types';
 import { appendQuoteToDraft, buildQuoteBlock, setPendingQuoteJump } from '@/modules/chat/utils/quoteReply';
 import { useChatFontFamily } from '@/modules/chat/hooks/useChatFontFamily';
@@ -39,6 +40,8 @@ import CommandResultModal from '@/modules/chat/modals/CommandResultModal';
 type ChatInterfaceProps = {
   isActive: boolean;
   selectedProject: Project | null;
+  /** The folder the open session works in, which files are read from; without it that is the project. */
+  workspace?: SessionWorkspace;
   selectedSession: ProjectSession | null;
   /** The session id the route names, when it names one; see `routeSessionId` on the composer. */
   routeSessionId?: string | null;
@@ -67,6 +70,7 @@ type ChatInterfaceProps = {
 function ChatInterface({
   isActive,
   selectedProject,
+  workspace,
   selectedSession,
   routeSessionId = null,
   ws,
@@ -266,6 +270,8 @@ function ChatInterface({
     }
   }, [handleClearContext, t]);
 
+  const fileProject = workspace ? workspace.project : selectedProject;
+
   const {
     input,
     setInput,
@@ -325,6 +331,7 @@ function ChatInterface({
     cancelEditMessage,
   } = useChatComposerState({
     selectedProject,
+    fileProject,
     selectedSession,
     currentSessionId,
     newSessionTrigger,
@@ -566,10 +573,13 @@ function ChatInterface({
     handlePermissionDecision,
   }), [pendingPermissionRequests, handlePermissionDecision]);
 
-  // Lets markdown image paths in the transcript resolve against this project.
+  // Lets file paths in the transcript resolve against the folder the session works in.
+  const isWorkspaceLoading = workspace?.status === 'loading';
   const markdownWorkspaceValue = useMemo(() => ({
-    projectId: selectedProject?.projectId ?? null,
-  }), [selectedProject?.projectId]);
+    projectId: fileProject?.projectId ?? null,
+    rootPath: fileProject?.fullPath,
+    isLoading: isWorkspaceLoading,
+  }), [fileProject?.fullPath, fileProject?.projectId, isWorkspaceLoading]);
 
   // Lets a workflow card fetch its agents' timelines for this session.
   const transcriptSessionValue = useMemo(() => ({ sessionId: currentSessionId }), [currentSessionId]);
@@ -741,6 +751,8 @@ function ChatInterface({
           isDragActive={isDragActive}
           agentMapSessionId={provider === 'claude' ? selectedSession?.id ?? currentSessionId : null}
           onStopTask={handleStopTask}
+          newSessionProjectId={routeSessionId || selectedSession || currentSessionId ? null : selectedProject.projectId}
+          sessionWorktree={workspace?.worktree}
           queuedDraft={queuedDraft}
           backgroundSendPrompt={backgroundSendPrompt}
           onResolveBackgroundSendPrompt={resolveBackgroundSendPrompt}

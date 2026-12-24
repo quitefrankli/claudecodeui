@@ -9,7 +9,8 @@ export { providerModelsService } from './services/provider-models.service.js';
 
 // sessionsService: used by the websocket module's chat gateway to resolve an
 // edited message's resume point, which only the providers module can read.
-export { sessionsService } from './services/sessions.service.js';
+// setSessionWorktreeCreator: used by the server entrypoint to give new chats a worktree.
+export { sessionsService, setSessionWorktreeCreator } from './services/sessions.service.js';
 
 // reapOrphanedOpenCodeServers: used by the server entrypoint at startup to stop
 // OpenCode turn servers a killed CloudCLI process left running.

@@ -519,5 +519,10 @@
     },
     "openFullChat": "Open full chat",
     "closeChat": "Close chat"
+  },
+  "sessionFolder": {
+    "loading": "Finding the session's folder…",
+    "failed": "The session's folder could not be found.",
+    "retry": "Try again"
   }
 }

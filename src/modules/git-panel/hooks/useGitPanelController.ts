@@ -186,6 +186,11 @@ export function useGitPanelController({
     // `project` query param carries the DB projectId everywhere now.
     const projectId = selectedProject.projectId;
 
+    // An operation that finished after the panel moved to another folder.
+    if (selectedProjectIdRef.current !== projectId) {
+      return;
+    }
+
     setIsLoading(true);
     try {
       const response = await api.git.status(projectId, { signal });
@@ -234,7 +239,9 @@ export function useGitPanelController({
       setGitStatus({ error: 'Git operation failed', details: String(error) });
       setCurrentBranch('');
     } finally {
-      setIsLoading(false);
+      if (selectedProjectIdRef.current === projectId) {
+        setIsLoading(false);
+      }
     }
   }, [fetchFileDiff, selectedProject]);
 
@@ -243,9 +250,15 @@ export function useGitPanelController({
       return;
     }
 
+    const projectId = selectedProject.projectId;
+
     try {
-      const response = await api.git.branches(selectedProject.projectId);
+      const response = await api.git.branches(projectId);
       const data = await readJson<GitBranchesResponse>(response);
+
+      if (selectedProjectIdRef.current !== projectId) {
+        return;
+      }
 
       if (!data.error && data.branches) {
         setBranches(data.branches);
@@ -261,6 +274,9 @@ export function useGitPanelController({
       setRemoteRefs([]);
     } catch (error) {
       console.error('Error fetching branches:', error);
+      if (selectedProjectIdRef.current !== projectId) {
+        return;
+      }
       setBranches([]);
       setLocalBranches([]);
       setRemoteBranches([]);
@@ -273,9 +289,15 @@ export function useGitPanelController({
       return;
     }
 
+    const projectId = selectedProject.projectId;
+
     try {
-      const response = await api.git.remoteStatus(selectedProject.projectId);
+      const response = await api.git.remoteStatus(projectId);
       const data = await readJson<GitRemoteStatus | GitApiErrorResponse>(response);
+
+      if (selectedProjectIdRef.current !== projectId) {
+        return;
+      }
 
       if (!data.error) {
         setRemoteStatus(data as GitRemoteStatus);
@@ -285,6 +307,9 @@ export function useGitPanelController({
       setRemoteStatus(null);
     } catch (error) {
       console.error('Error fetching remote status:', error);
+      if (selectedProjectIdRef.current !== projectId) {
+        return;
+      }
       setRemoteStatus(null);
     }
   }, [selectedProject]);
@@ -304,7 +329,9 @@ export function useGitPanelController({
           return false;
         }
 
-        setCurrentBranch(branchName);
+        if (selectedProjectIdRef.current === selectedProject.projectId) {
+          setCurrentBranch(branchName);
+        }
         void fetchGitStatus();
         return true;
       } catch (error) {
@@ -332,7 +359,9 @@ export function useGitPanelController({
           return false;
         }
 
-        setCurrentBranch(trimmedBranchName);
+        if (selectedProjectIdRef.current === selectedProject.projectId) {
+          setCurrentBranch(trimmedBranchName);
+        }
         void fetchBranches();
         void fetchGitStatus();
         return true;
@@ -741,6 +770,10 @@ export function useGitPanelController({
       try {
         const response = await api.git.fileWithDiff(selectedProject.projectId, filePath);
         const data = await readJson<GitFileWithDiffResponse>(response);
+
+        if (selectedProjectIdRef.current !== selectedProject.projectId) {
+          return;
+        }
 
         if (data.error) {
           console.error('Error fetching file with diff:', data.error);

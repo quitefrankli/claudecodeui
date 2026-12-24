@@ -85,6 +85,14 @@ export const useEditorSidebar = ({
     setEditorExpanded(false);
   }, []);
 
+  // For a move to another folder: the open file is not part of it, but edits
+  // that were never saved are kept, and still save to the file they belong to.
+  const closeUnlessUnsaved = useCallback(() => {
+    if (!hasUnsavedChangesRef.current) {
+      handleCloseEditor();
+    }
+  }, [handleCloseEditor]);
+
   const handleToggleEditorExpand = useCallback(() => {
     setEditorExpanded((previous) => !previous);
   }, []);
@@ -187,6 +195,7 @@ export const useEditorSidebar = ({
     resizeHandleRef,
     handleFileOpen,
     handleCloseEditor,
+    closeUnlessUnsaved,
     handleToggleEditorExpand,
     handleResizeStart,
     handleUnsavedChangesChange,

@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 import { api } from '@/shared/api';
 import type { Project } from '@/shared/types';
@@ -72,6 +72,12 @@ export function useFileOpenResolver(
     files: null,
   });
 
+  // Which folder is on screen now, to drop a lookup the user has moved on from.
+  const currentProjectIdRef = useRef(projectId);
+  useEffect(() => {
+    currentProjectIdRef.current = projectId;
+  }, [projectId]);
+
   const loadFiles = useCallback((): Promise<FlatFile[]> => {
     if (!projectId) {
       return Promise.resolve([]);
@@ -116,10 +122,13 @@ export function useFileOpenResolver(
         return;
       }
       void loadFiles().then((files) => {
+        if (currentProjectIdRef.current !== projectId) {
+          return;
+        }
         const match = findBestMatch(files, ref);
         onFileOpen(match ?? ref, diffInfo, line);
       });
     },
-    [loadFiles, onFileOpen],
+    [loadFiles, onFileOpen, projectId],
   );
 }

@@ -17,6 +17,7 @@ import MessageSpeakControl from '@/modules/chat/transcript/MessageSpeakControl';
 import { useIsExportingTranscript } from '@/modules/chat/context/TranscriptRenderContext';
 import { MemoryCitations } from '@/modules/chat/transcript/MemoryCitations';
 import { useDismissSideQuestion } from '@/modules/chat/hooks/useSideQuestions';
+import { useMarkdownWorkspace } from '@/modules/chat/context/MarkdownWorkspaceContext';
 
 type MessageComponentProps = {
   message: ChatMessage;
@@ -78,6 +79,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
       (prevMessage?.type === 'tool') ||
       (prevMessage?.type === 'error'));
   const messageRef = useRef<HTMLDivElement | null>(null);
+  const { projectId: workspaceProjectId } = useMarkdownWorkspace();
   const dismissSideQuestion = useDismissSideQuestion();
   const handleDismissSideQuestion = useCallback(() => {
     if (!message.sideQuestion) {
@@ -198,7 +200,7 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, s
             {message.images && message.images.length > 0 && (
               <ChatMessageImages
                 images={message.images}
-                projectId={selectedProject?.projectId}
+                projectId={workspaceProjectId}
               />
             )}
             {message.files && message.files.length > 0 && (

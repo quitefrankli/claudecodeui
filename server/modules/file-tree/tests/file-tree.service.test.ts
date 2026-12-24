@@ -121,7 +121,7 @@ test('listProjectFiles applies gitignore alongside hard directory exclusions', a
         ];
       }
       if (directoryPath === documentationDirectory) {
-        return [createDirectoryEntry('build', true)];
+        return [createDirectoryEntry('.git', false), createDirectoryEntry('build', true)];
       }
       if (directoryPath === buildDocumentationDirectory) {
         return [createDirectoryEntry('foo.md', false)];

@@ -188,7 +188,7 @@ export const sessionMessagesUrl = (
 };
 
 const fileContentPath = (projectId: string, filePath: string) =>
-  `/api/file-tree/projects/${projectId}/files/content${query({ path: filePath })}`;
+  `/api/file-tree/projects/${encodeURIComponent(projectId)}/files/content${query({ path: filePath })}`;
 
 const pluginAssetPath = (pluginName: string, assetFile: string) =>
   `/api/plugins/${encodeURIComponent(pluginName)}/assets/${encodeURIComponent(assetFile)}`;
@@ -313,29 +313,30 @@ export const api = {
     cancel: (id: string) => del(`/api/scheduled-messages/${encodeURIComponent(id)}`),
   },
 
-  // Workspace file tree
+  // Workspace file tree. The file, `git` and `worktrees` endpoints also take a
+  // session's `session:<id>` workspace id wherever they take a project id.
   readFile: (projectId: string, filePath: string) =>
-    get(`/api/file-tree/projects/${projectId}/file${query({ filePath })}`),
+    get(`/api/file-tree/projects/${encodeURIComponent(projectId)}/file${query({ filePath })}`),
   // Raw bytes for a workspace file. The endpoint requires the auth header, so
   // media call sites fetch a blob through here instead of using a bare `src`.
   readFileBlob: (projectId: string, filePath: string, options: ApiRequestOptions = {}) =>
     get(fileContentPath(projectId, filePath), options),
   saveFile: (projectId: string, filePath: string, content: string) =>
-    put(`/api/file-tree/projects/${projectId}/file`, { filePath, content }),
+    put(`/api/file-tree/projects/${encodeURIComponent(projectId)}/file`, { filePath, content }),
   getFiles: (projectId: string, options: ApiRequestOptions = {}) =>
-    get(`/api/file-tree/projects/${projectId}/files${query({ respectGitignore: true })}`, options),
+    get(`/api/file-tree/projects/${encodeURIComponent(projectId)}/files${query({ respectGitignore: true })}`, options),
 
   // File operations
   createFile: (
     projectId: string,
     { path, type, name }: { path: string; type: string; name: string },
-  ) => post(`/api/file-tree/projects/${projectId}/files/create`, { path, type, name }),
+  ) => post(`/api/file-tree/projects/${encodeURIComponent(projectId)}/files/create`, { path, type, name }),
 
   renameFile: (projectId: string, { oldPath, newName }: { oldPath: string; newName: string }) =>
-    put(`/api/file-tree/projects/${projectId}/files/rename`, { oldPath, newName }),
+    put(`/api/file-tree/projects/${encodeURIComponent(projectId)}/files/rename`, { oldPath, newName }),
 
   deleteFile: (projectId: string, { path, type }: { path: string; type: string }) =>
-    del(`/api/file-tree/projects/${projectId}/files`, { path, type }),
+    del(`/api/file-tree/projects/${encodeURIComponent(projectId)}/files`, { path, type }),
 
   // Uploads with a progress bar go through XMLHttpRequest, which needs the URL.
   uploadFilesUrl: (projectId: string) =>
@@ -408,6 +409,16 @@ export const api = {
   },
 
   worktrees: {
+    // The worktree one session runs in; `worktree` is null when it uses the project folder.
+    forSession: (sessionId: string) =>
+      get(`/api/worktrees/sessions/${encodeURIComponent(sessionId)}`),
+    // How new sessions of a project get their worktree.
+    sessionSettings: (projectId: string) =>
+      get(`/api/worktrees/sessions/settings${query({ project: projectId })}`),
+    saveSessionSettings: (
+      projectId: string,
+      settings: { enabled: boolean; copyFiles: string[]; setupCommand: string },
+    ) => put('/api/worktrees/sessions/settings', { project: projectId, ...settings }),
     list: (projectId: string) => get(`/api/worktrees${query({ project: projectId })}`),
     create: (
       projectId: string,

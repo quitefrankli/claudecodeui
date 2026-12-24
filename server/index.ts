@@ -15,6 +15,7 @@ import {
     initializeSessionsWatcher,
     providerRuntimeService,
     reapOrphanedOpenCodeServers,
+    setSessionWorktreeCreator,
 } from '@/modules/providers/index.js';
 import { chatRunRegistry, countShellsInUse, createWebSocketServer } from '@/modules/websocket/index.js';
 
@@ -53,7 +54,7 @@ import { sessionMapRoutes } from './modules/session-map/index.js';
 import browserUseRoutes from './modules/browser-use/browser-use.routes.js';
 import { assetsRoutes } from './modules/assets/index.js';
 import { fileTreeRoutes } from './modules/file-tree/index.js';
-import { worktreesRoutes } from './modules/worktrees/index.js';
+import { sessionWorktreeService, worktreesRoutes } from './modules/worktrees/index.js';
 import browserUseMcpRoutes from './modules/browser-use/browser-use-mcp.routes.js';
 import { browserUseService } from './modules/browser-use/browser-use.service.js';
 import { initializeDatabase, sessionsDb } from './modules/database/index.js';
@@ -120,6 +121,9 @@ const agentRoutes = createAgentModule({
 // (agents, workflows, backgrounded commands) is still reporting through it.
 chatRunRegistry.setRetentionGuard((sessionId) => providerRuntimeService.hasBackgroundWork(sessionId));
 
+// New chats run in a worktree of their own, unless their project opted out.
+setSessionWorktreeCreator((session) => sessionWorktreeService.createForSession(session));
+
 const webSocketServer = createWebSocketServer(server, {
     verifyClient: {
         isPlatform: IS_PLATFORM,
@@ -127,6 +131,7 @@ const webSocketServer = createWebSocketServer(server, {
     },
     chat: {
         runtime: providerRuntimeService,
+        waitForSessionSetup: (sessionId) => sessionWorktreeService.waitForSetup(sessionId),
     },
     shell: {
         resolveSessionWorktree: (sessionId) => sessionsDb.getSessionById(sessionId)?.worktree_path ?? null,

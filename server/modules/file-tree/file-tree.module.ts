@@ -5,7 +5,7 @@ import os from 'node:os';
 import mime from 'mime-types';
 import multer from 'multer';
 
-import { projectsDb } from '@/modules/database/index.js';
+import { sessionWorktreesDb } from '@/modules/database/index.js';
 import { createFileTreeRouter } from '@/modules/file-tree/file-tree.routes.js';
 import { createFileTreeService } from '@/modules/file-tree/file-tree.service.js';
 import type {
@@ -74,7 +74,7 @@ const fileTreeFileSystem: FileTreeFileSystem = {
  * only the narrow project-path lookup contract.
  */
 const fileTreeProjects: FileTreeProjectGateway = {
-  getProjectPathById: (projectId) => projectsDb.getProjectPathById(projectId),
+  getProjectPathById: (projectId) => sessionWorktreesDb.resolveWorkspacePath(projectId),
 };
 
 /**

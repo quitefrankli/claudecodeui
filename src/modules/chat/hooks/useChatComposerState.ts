@@ -12,7 +12,7 @@ import type {
 import { useDropzone } from 'react-dropzone';
 import { useTranslation } from 'react-i18next';
 
-import { api, ApiRequestError } from '@/shared/api';
+import { api, ApiRequestError, readApiErrorMessage } from '@/shared/api';
 import {
   MAX_CHAT_ATTACHMENT_COUNT,
   MAX_CHAT_ATTACHMENT_SIZE_BYTES,
@@ -41,6 +41,8 @@ import { useAskSideQuestion } from '@/modules/chat/hooks/useSideQuestions';
 
 type UseChatComposerStateArgs = {
   selectedProject: Project | null;
+  /** The project pointed at the folder the open session works in, for reading files; null while that is unknown. Defaults to the project itself. */
+  fileProject?: Project | null;
   selectedSession: ProjectSession | null;
   currentSessionId: string | null;
   /** Bumped on every New Session click; a new chat's session records the value its send started under. */
@@ -247,6 +249,7 @@ function isSoftKeyboardEnvironment(): boolean {
 /** The composer's input state machine — text, drafts, sending, queueing and the keyboard handling around them; used by ChatInterface. */
 export function useChatComposerState({
   selectedProject,
+  fileProject = selectedProject,
   selectedSession,
   currentSessionId,
   newSessionTrigger,
@@ -597,8 +600,11 @@ export function useChatComposerState({
 
         // The `/api/commands/execute` context sends `projectId` now instead of
         // a folder-derived project name; the path is still included verbatim.
+        // `/memory` names a file to open, so it looks where the session works;
+        // every other command belongs to the project.
+        const commandProject = command.name === '/memory' ? fileProject ?? selectedProject : selectedProject;
         const context = {
-          projectPath: selectedProject.fullPath || selectedProject.path,
+          projectPath: commandProject.fullPath || commandProject.path,
           projectId: selectedProject.projectId,
           // The selected session first: currentSessionId can still name the previous one.
           sessionId: selectedSession?.id || currentSessionId || null,
@@ -656,6 +662,7 @@ export function useChatComposerState({
     [
       currentProviderModel,
       currentSessionId,
+      fileProject,
       handleBuiltInCommand,
       handleCustomCommand,
       input,
@@ -712,7 +719,7 @@ export function useChatComposerState({
     setCursorPosition,
     handleFileMentionsKeyDown,
   } = useFileMentions({
-    selectedProject,
+    fileProject,
     input,
     setInput,
     textareaRef,
@@ -1405,7 +1412,9 @@ export function useChatComposerState({
             permissionMode: sendOptions.permissionMode,
           });
           if (!response.ok) {
-            throw new Error(`Failed to create session (${response.status})`);
+            // The server says why, for instance that the worktree could not be created.
+            const failure = await response.json().catch(() => null);
+            throw new Error(readApiErrorMessage(failure) ?? `Failed to create session (${response.status})`);
           }
           const body = await response.json();
           targetSessionId = body?.data?.sessionId || null;

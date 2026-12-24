@@ -519,5 +519,30 @@
     "bedrockRefresh": "Refresh",
     "bedrockRefreshFailed": "Unable to refresh the model list.",
     "bedrockModelsHint": "Listed from Amazon Bedrock and read-only"
+  },
+  "worktree": {
+    "ownBranch": "Own branch",
+    "ownBranchHint": "This session will get its own branch and folder.",
+    "projectFolder": "Project folder",
+    "projectFolderHint": "This session will run in the project folder, on the branch checked out there.",
+    "switchLabel": "Give each new session its own branch",
+    "appliesToProject": "These settings apply to the whole project.",
+    "startsFrom": "Starts from {{branch}}.",
+    "startsFromCommit": "Starts from the current commit, as no branch is checked out.",
+    "uncommitted_one": "{{count}} file has uncommitted changes. They will not be in the new worktree.",
+    "uncommitted_other": "{{count}} files have uncommitted changes. They will not be in the new worktree.",
+    "copyFiles": "Files to copy from the project",
+    "copyFilesHint": "One path per line, for files git does not track.",
+    "setupCommand": "Setup command",
+    "useSuggestion": "Use {{command}}",
+    "saveFailed": "Could not save: {{message}}",
+    "settingUp": "Setting up…",
+    "settingUpBranch": "Setting up branch {{branch}}",
+    "sessionBranch": "This session works on branch {{branch}}",
+    "branch": "Branch",
+    "baseBranch": "Started from",
+    "folder": "Folder",
+    "copyPath": "Copy folder path",
+    "pathCopied": "Copied"
   }
 }

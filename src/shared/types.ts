@@ -1259,6 +1259,17 @@ export type RemoveWorktreeOptions = {
   deleteBranch: boolean;
 };
 
+/** The git worktree one chat session runs in, as the server reports it; the workspace, chat and command palette use it to work on the session's own files. */
+export type SessionWorktree = {
+  /** `session:<id>`: accepted in place of a project id by the files, git and worktrees endpoints, and by nothing else. */
+  workspaceId: string;
+  path: string;
+  branch: string;
+  baseBranch: string | null;
+  /** The project's setup command is still running in the worktree. */
+  isSettingUp: boolean;
+};
+
 /** Pre-computed lane geometry for one row of the history commit graph, telling the graph strip which rails to draw above, through and below that commit's dot. */
 export type CommitGraphRow = {
   /** Lane the commit dot sits in. */
@@ -1451,6 +1462,20 @@ export type WizardFormState = {
 export type RealtimeProps = {
   ws: WebSocket | null;
   sendMessage: (message: unknown) => void;
+};
+
+/**
+ * The folder the selected session works in, shared by the workspace panels, the chat and the command palette.
+ * `project` is the selected project, pointed at the session's worktree when it has one: use it for reading files and
+ * git only, never for sessions, tasks or anything else keyed by project. It is null until `status` is `ready`, so
+ * that the project's own files are never shown as the session's.
+ */
+export type SessionWorkspace = {
+  status: 'loading' | 'ready' | 'error';
+  project: Project | null;
+  worktree: SessionWorktree | null;
+  /** Looks the worktree up again: shows the loading state after a failure, and nothing otherwise. */
+  reload: () => void;
 };
 
 /** Everything the project workspace shell and its regions need from the route: the realtime connection plus the current viewport mode and the router's navigate function. */

@@ -1594,6 +1594,20 @@ export type WorktreeProjectGateway = {
 };
 
 /**
+ * How new sessions of a project are kept apart, as the user set it.
+ *
+ * `copyFiles` are paths inside the project that git does not carry over, such
+ * as `.env`. `setupCommand` runs in each new worktree before the first turn;
+ * empty runs nothing. The Database module stores it, the Worktrees module
+ * validates and applies it.
+ */
+export type ProjectIsolationSettings = {
+  enabled: boolean;
+  copyFiles: string[];
+  setupCommand: string;
+};
+
+/**
  * Complete application-service surface used by the Worktrees HTTP router.
  *
  * Routes parse transport values and call these functions; they do not import

@@ -98,6 +98,13 @@ export default function EditorSidebar({
     onCloseEditor();
   }, [onCloseEditor]);
 
+  // The workspace can also close the file without going through `handleClose`.
+  useEffect(() => {
+    if (!editingFile) {
+      setPoppedOut(false);
+    }
+  }, [editingFile]);
+
   const handlePopOut = useCallback(() => setPoppedOut(true), []);
 
   if (!editingFile) {

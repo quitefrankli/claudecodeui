@@ -417,3 +417,45 @@ test('a session whose worktree is gone does not fall back to the project folder'
     assert.ok(String(error?.content).includes(`"${worktreePath}"`));
   });
 });
+
+test('the first turn waits for the worktree to be set up, and reports a failed setup before it starts', async () => {
+  await withSession({ pickProjectPath: async (tempDirectory) => tempDirectory }, async () => {
+    const socket = createFakeSocket();
+    const runs: RunCall[] = [];
+    let finishSetup = (_error: string | null) => {};
+    const setup = new Promise<string | null>((resolve) => { finishSetup = resolve; });
+    handleChatConnection(socket as never, { user: { id: 1 } } as never, {
+      runtime: runtime(runs), waitForSessionSetup: () => setup,
+    });
+    socket.emit('message', JSON.stringify({ type: 'chat.send', sessionId: SESSION_ID, content: 'hello' }));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(chatRunRegistry.isProcessing(SESSION_ID), true);
+    assert.equal(runs.length, 0);
+
+    finishSetup('exit code 1');
+    await waitForComplete(socket);
+    assert.equal(runs.length, 1);
+    assert.match(String(socket.frames.find((frame) => frame.kind === 'error')?.content), /setup command failed[\s\S]*exit code 1/);
+  });
+});
+
+test('a turn stopped while the worktree is being set up never starts', async () => {
+  await withSession({ pickProjectPath: async (tempDirectory) => tempDirectory }, async () => {
+    const socket = createFakeSocket();
+    const runs: RunCall[] = [];
+    let finishSetup = (_error: string | null) => {};
+    const setup = new Promise<string | null>((resolve) => { finishSetup = resolve; });
+    const gateway = { ...(runtime(runs) as object), abort: async () => false } as never;
+    handleChatConnection(socket as never, { user: { id: 1 } } as never, {
+      runtime: gateway, waitForSessionSetup: () => setup,
+    });
+    socket.emit('message', JSON.stringify({ type: 'chat.send', sessionId: SESSION_ID, content: 'hello' }));
+    socket.emit('message', JSON.stringify({ type: 'chat.abort', sessionId: SESSION_ID }));
+    await waitForComplete(socket);
+
+    finishSetup(null);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(runs.length, 0);
+    assert.equal(chatRunRegistry.isProcessing(SESSION_ID), false);
+  });
+});

@@ -12,6 +12,7 @@ import {
   SCHEDULED_MESSAGES_TABLE_SCHEMA_SQL,
   SESSIONS_TABLE_SCHEMA_SQL,
   SESSION_WORKTREES_TABLE_SCHEMA_SQL,
+  PROJECT_ISOLATION_SETTINGS_TABLE_SCHEMA_SQL,
   SESSION_MAP_INDEX_TABLE_SCHEMA_SQL,
   SESSION_PINS_TABLE_SCHEMA_SQL,
   USER_PREFERENCES_TABLE_SCHEMA_SQL,
@@ -600,8 +601,9 @@ export const runMigrations = (db: Database) => {
     addForkedFromSessionIdColumn(db);
     addSessionSortPositionColumn(db);
     addSessionWorktreePathColumn(db);
-    // After the projects table repairs, as its foreign key names their canonical key.
+    // After the projects table repairs, as their foreign keys name its canonical key.
     db.exec(SESSION_WORKTREES_TABLE_SCHEMA_SQL);
+    db.exec(PROJECT_ISOLATION_SETTINGS_TABLE_SCHEMA_SQL);
     // Create after legacy session-table repairs so the foreign key names the canonical app id.
     db.exec(SESSION_PINS_TABLE_SCHEMA_SQL);
     db.exec(SESSION_MAP_INDEX_TABLE_SCHEMA_SQL);

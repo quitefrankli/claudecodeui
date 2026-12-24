@@ -140,6 +140,11 @@ export type ProviderRuntimeGateway = SideQuestionRuntime & {
 type ChatWebSocketDependencies = {
   /** Central dispatcher for every provider SDK/CLI runtime. */
   runtime: ProviderRuntimeGateway;
+  /**
+   * The setup still running in a new session's worktree, or null. Resolves
+   * with the reason it failed, or null when it did not.
+   */
+  waitForSessionSetup?(sessionId: string): Promise<string | null> | null;
 };
 
 /**
@@ -464,6 +469,21 @@ async function dispatchRun(
       providerModelsService.recordSessionSelection(provider, sessionId, clientOptions);
     } catch (error) {
       console.error('Failed to record the session selection:', error);
+    }
+    // Awaited only when there is one, so other turns still start in this tick.
+    const setup = dependencies.waitForSessionSetup?.(sessionId);
+    if (setup) {
+      const setupError = await setup;
+      // Stopped while waiting: there was no provider run to abort yet.
+      if (chatRunRegistry.getRun(sessionId) !== run || run.status !== 'running') {
+        return { started: true, error: null };
+      }
+      if (setupError) {
+        // The agent starts regardless: it can often tell what is missing.
+        run.writer.send(createNormalizedMessage({
+          kind: 'error', content: `The project's setup command failed.\n\n${setupError}`, sessionId, provider,
+        }));
+      }
     }
     // Runs only now that the session is reserved, because an edit rewinds the
     // conversation here and a rewind for a run that was never admitted cannot

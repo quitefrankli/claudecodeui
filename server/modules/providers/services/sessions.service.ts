@@ -312,6 +312,43 @@ function resolveAgentMapFiles(sessionId: string): { files: AgentMapFiles; provid
   };
 }
 
+/** Makes the worktree a new session runs in; null leaves it in the project folder. */
+type SessionWorktreeCreator = (session: {
+  sessionId: string;
+  sessionName: string;
+  projectPath: string;
+}) => Promise<string | null>;
+
+let createSessionWorktree: SessionWorktreeCreator = async () => null;
+
+/**
+ * Used by the server entrypoint to connect the Worktrees module, which loads
+ * this one through Projects and so cannot be imported here.
+ */
+export function setSessionWorktreeCreator(creator: SessionWorktreeCreator): void {
+  createSessionWorktree = creator;
+}
+
+function describeNewSession(
+  provider: LLMProvider,
+  projectPath: string,
+  initialMessage: string,
+): CreateAppSessionResult {
+  const normalizedProjectPath = projectPath.trim();
+  if (!normalizedProjectPath) {
+    throw new AppError('projectPath is required.', {
+      code: 'PROJECT_PATH_REQUIRED',
+      statusCode: 400,
+    });
+  }
+  return {
+    sessionId: randomUUID(),
+    provider,
+    projectPath: normalizedProjectPath,
+    sessionName: buildCloudCliSessionName(initialMessage),
+  };
+}
+
 export const sessionsService = {
   /** The agents and background jobs of a session, for the composer's agent map. */
   async getAgentMap(sessionId: string) {
@@ -530,26 +567,29 @@ export const sessionsService = {
     projectPath: string,
     initialMessage: string,
   ): CreateAppSessionResult {
-    const normalizedProjectPath = projectPath.trim();
-    if (!normalizedProjectPath) {
-      throw new AppError('projectPath is required.', {
-        code: 'PROJECT_PATH_REQUIRED',
-        statusCode: 400,
-      });
-    }
-
-    const sessionId = randomUUID();
-    const sessionName = buildCloudCliSessionName(initialMessage);
+    const session = describeNewSession(provider, projectPath, initialMessage);
     // The first words of a prompt are a placeholder: the provider's own title
     // replaces them once it exists (see adoptProviderSessionTitle).
-    sessionsDb.createAppSession(sessionId, provider, normalizedProjectPath, sessionName, true);
+    sessionsDb.createAppSession(session.sessionId, provider, session.projectPath, session.sessionName, true);
+    return session;
+  },
 
-    return {
-      sessionId,
-      provider,
-      projectPath: normalizedProjectPath,
-      sessionName,
-    };
+  /**
+   * `createAppSession` for a chat started in the app, which gets a worktree of
+   * its own where the project allows it. Rejects without creating a session
+   * when that worktree cannot be made.
+   */
+  async startAppSession(
+    provider: LLMProvider,
+    projectPath: string,
+    initialMessage: string,
+  ): Promise<CreateAppSessionResult> {
+    const session = describeNewSession(provider, projectPath, initialMessage);
+    const worktreePath = await createSessionWorktree(session);
+    sessionsDb.createAppSession(
+      session.sessionId, provider, session.projectPath, session.sessionName, true, worktreePath,
+    );
+    return session;
   },
 
   /**

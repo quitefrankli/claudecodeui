@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ImageOff } from 'lucide-react';
 
 import { api } from '@/shared/api';
-import { useMarkdownWorkspaceProjectId } from '@/modules/chat/context/MarkdownWorkspaceContext';
+import { useMarkdownWorkspace } from '@/modules/chat/context/MarkdownWorkspaceContext';
 import { ImageLightbox } from '@/modules/chat/transcript/ChatMessageImages';
 
 type MarkdownImageProps = {
@@ -43,7 +43,7 @@ type LoadedImage = { key: string; url: string | null; failed: boolean };
  * and blob URLs pass through untouched; workspace paths are fetched as blobs
  * (a bare <img src> cannot carry the auth header) and exposed as object URLs.
  */
-function useMarkdownImageSrc(src: string, projectId: string | null): { src: string | null; failed: boolean } {
+function useMarkdownImageSrc(src: string, projectId: string | null, isLoading: boolean): { src: string | null; failed: boolean } {
   const passthrough = isBrowserLoadableSrc(src);
   // Keyed by what was requested so a src change reads as "loading" until the
   // new fetch settles, without resetting state synchronously in the effect.
@@ -90,7 +90,7 @@ function useMarkdownImageSrc(src: string, projectId: string | null): { src: stri
     return { src, failed: false };
   }
   if (!projectId) {
-    return { src: null, failed: true };
+    return { src: null, failed: !isLoading };
   }
   const current = loaded && loaded.key === key ? loaded : null;
   return { src: current?.url ?? null, failed: current?.failed ?? false };
@@ -104,9 +104,9 @@ function useMarkdownImageSrc(src: string, projectId: string | null): { src: stri
  */
 export function MarkdownImage({ node: _node, src, alt, title }: MarkdownImageProps) {
   const { t } = useTranslation();
-  const projectId = useMarkdownWorkspaceProjectId();
+  const { projectId, isLoading = false } = useMarkdownWorkspace();
   const source = src ?? '';
-  const { src: resolved, failed } = useMarkdownImageSrc(source, projectId);
+  const { src: resolved, failed } = useMarkdownImageSrc(source, projectId, isLoading);
   const [expanded, setExpanded] = useState(false);
 
   if (!source) {

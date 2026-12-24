@@ -10,11 +10,13 @@ function ProjectCommandPalette() {
     handleNewSession,
     openSettings,
     setActiveTab,
+    workspaceId,
   } = useProjectCommandState();
 
   return (
     <CommandPalette
       selectedProject={selectedProject}
+      workspaceId={workspaceId}
       onStartNewChat={handleNewSession}
       onOpenSettings={openSettings}
       onShowTab={setActiveTab}

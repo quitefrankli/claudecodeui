@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 
 import { useProjectsState } from '@/modules/project-workspace/hooks/useProjectsState';
-import type { IsSessionProcessing,ServerEvent } from '@/shared/types';
+import { useSessionWorkspace } from '@/modules/project-workspace/hooks/useSessionWorkspace';
+import type { IsSessionProcessing, ServerEvent, SessionWorkspace } from '@/shared/types';
 
 type ProjectsState = ReturnType<typeof useProjectsState>;
 
@@ -32,12 +33,17 @@ type ProjectMainState = Pick<
 > & {
   /** The session id the route names; null on the project-only route. */
   routeSessionId: string | null;
+  /** The folder the selected session works in. */
+  workspace: SessionWorkspace;
 };
 
 type ProjectCommandState = Pick<
   ProjectsState,
   'selectedProject' | 'handleNewSession' | 'openSettings' | 'setActiveTab'
->;
+> & {
+  /** The id files and git are read through; null until the session's folder is known. */
+  workspaceId: string | null;
+};
 
 type ProjectEffectsState = Pick<
   ProjectsState,
@@ -79,6 +85,8 @@ export function ProjectsStateProvider({
     isMobile,
     isSessionProcessing,
   });
+  const workspace = useSessionWorkspace(state.selectedProject, state.selectedSession?.id ?? null, sessionId ?? null);
+  const workspaceId = workspace.project?.projectId ?? null;
 
   const sidebarState = useMemo<ProjectSidebarState>(
     () => ({
@@ -107,6 +115,7 @@ export function ProjectsStateProvider({
       refreshProjectsSilently: state.refreshProjectsSilently,
       renameSession: state.renameSession,
       routeSessionId: sessionId ?? null,
+      workspace,
     }),
     [
       sessionId,
@@ -125,6 +134,7 @@ export function ProjectsStateProvider({
       state.selectedSession,
       state.setActiveTab,
       state.setSidebarOpen,
+      workspace,
     ],
   );
 
@@ -134,8 +144,9 @@ export function ProjectsStateProvider({
       handleNewSession: state.handleNewSession,
       openSettings: state.openSettings,
       setActiveTab: state.setActiveTab,
+      workspaceId,
     }),
-    [state.handleNewSession, state.openSettings, state.selectedProject, state.setActiveTab],
+    [state.handleNewSession, state.openSettings, state.selectedProject, state.setActiveTab, workspaceId],
   );
 
   const effectsState = useMemo<ProjectEffectsState>(

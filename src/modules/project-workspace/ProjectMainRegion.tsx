@@ -28,6 +28,7 @@ function ProjectMainRegion({
     refreshProjectsSilently,
     renameSession,
     routeSessionId,
+    workspace,
   } = useProjectMainState();
 
   const handleOpenSidebar = useCallback(() => {
@@ -58,6 +59,7 @@ function ProjectMainRegion({
       selectedSession={selectedSession}
       attentionSessionIds={attentionSessionIds}
       routeSessionId={routeSessionId}
+      workspace={workspace}
       activeTab={activeTab}
       setActiveTab={setActiveTab}
       ws={ws}

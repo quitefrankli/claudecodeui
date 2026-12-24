@@ -1,0 +1,54 @@
+import express from 'express';
+
+import type { createSessionWorktreeService } from '@/modules/worktrees/services/session-worktree.service.js';
+import { AppError, asyncHandler, createApiSuccessResponse } from '@/shared/utils.js';
+
+type SessionWorktreesRouterServices = Pick<
+  ReturnType<typeof createSessionWorktreeService>,
+  'readSettings' | 'saveSettings' | 'getForSession'
+> & { resolveProjectPath(projectId: string): string };
+
+/** Used by the worktrees module to serve `/api/worktrees/sessions`. */
+export function createSessionWorktreesRouter(services: SessionWorktreesRouterServices): express.Router {
+  const router = express.Router();
+
+  const resolveProject = (project: unknown): string => {
+    if (typeof project !== 'string' || !project.trim()) {
+      throw new AppError('project is required', { code: 'PROJECT_ID_REQUIRED', statusCode: 400 });
+    }
+    return services.resolveProjectPath(project.trim());
+  };
+
+  router.get(
+    '/settings',
+    asyncHandler(async (req, res) => {
+      res.json(createApiSuccessResponse(await services.readSettings(resolveProject(req.query.project))));
+    }),
+  );
+
+  router.put(
+    '/settings',
+    asyncHandler(async (req, res) => {
+      const { project, enabled, copyFiles, setupCommand } = (req.body ?? {}) as Record<string, unknown>;
+      const projectPath = resolveProject(project);
+      if (typeof enabled !== 'boolean' || typeof setupCommand !== 'string'
+        || !Array.isArray(copyFiles) || !copyFiles.every((file) => typeof file === 'string')) {
+        throw new AppError('enabled, copyFiles and setupCommand are required', {
+          code: 'INVALID_REQUEST_BODY',
+          statusCode: 400,
+        });
+      }
+      const settings = await services.saveSettings(projectPath, { enabled, copyFiles, setupCommand });
+      res.json(createApiSuccessResponse(settings));
+    }),
+  );
+
+  router.get(
+    '/:sessionId',
+    asyncHandler(async (req, res) => {
+      res.json(createApiSuccessResponse({ worktree: services.getForSession(String(req.params.sessionId)) }));
+    }),
+  );
+
+  return router;
+}

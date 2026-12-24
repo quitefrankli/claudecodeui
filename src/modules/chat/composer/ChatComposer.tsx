@@ -15,7 +15,7 @@ import { EraserIcon, PaperclipIcon, MessageSquareIcon, XIcon, Loader2, PencilIco
 import { useVoiceInput } from '@/modules/chat/hooks/useVoiceInput';
 import { useVoiceAvailable } from '@/modules/chat/hooks/useVoiceAvailable';
 import { MCP_ELICITATION_TOOL_NAME } from '@/shared/constants';
-import type { AttachmentRejection, BackgroundSendChoice, BackgroundSendPrompt, PendingSteer, QueuedDraft, ScheduledMessage, SlashCommand,SessionActivity,PendingPermissionRequest,PermissionMode,ProviderModelOption } from '@/shared/types';
+import type { AttachmentRejection, BackgroundSendChoice, BackgroundSendPrompt, PendingSteer, QueuedDraft, ScheduledMessage, SlashCommand,SessionActivity,PendingPermissionRequest,PermissionMode,ProviderModelOption,SessionWorktree } from '@/shared/types';
 import {
   PromptInput,
   PromptInputHeader,
@@ -36,6 +36,7 @@ import TokenUsageSummary from '@/modules/chat/composer/TokenUsageSummary';
 import QueuedMessageCard from '@/modules/chat/composer/QueuedMessageCard';
 import SteeredMessageCard from '@/modules/chat/composer/SteeredMessageCard';
 import AgentMap from '@/modules/chat/composer/AgentMap';
+import SessionWorktreeChip from '@/modules/chat/composer/SessionWorktreeChip';
 import BackgroundSendDialog from '@/modules/chat/composer/BackgroundSendDialog';
 import { ScheduleMessagePopover } from '@/modules/chat/composer/ScheduleMessagePopover';
 import { ScheduledMessageList } from '@/modules/chat/composer/ScheduledMessageList';
@@ -89,6 +90,10 @@ type ChatComposerProps = {
   agentMapSessionId?: string | null;
   /** Stops one background task of that session. */
   onStopTask?: (taskId: string) => void;
+  /** The project a new chat starts in, whose worktree settings can be changed here; null once the chat has a session. */
+  newSessionProjectId?: string | null;
+  /** The worktree of the open session, when it has one. */
+  sessionWorktree?: SessionWorktree | null;
   queuedDraft: QueuedDraft | null;
   backgroundSendPrompt: BackgroundSendPrompt | null;
   onResolveBackgroundSendPrompt: (choice: BackgroundSendChoice) => void;
@@ -180,6 +185,8 @@ export default function ChatComposer({
   isDragActive,
   agentMapSessionId = null,
   onStopTask,
+  newSessionProjectId = null,
+  sessionWorktree = null,
   queuedDraft,
   backgroundSendPrompt,
   onResolveBackgroundSendPrompt,
@@ -528,6 +535,8 @@ export default function ChatComposer({
                 onStopTask={onStopTask}
               />
             )}
+
+            <SessionWorktreeChip newSessionProjectId={newSessionProjectId} worktree={sessionWorktree} />
 
             {onClearContext && (
               <PromptInputButton

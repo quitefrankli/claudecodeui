@@ -17,6 +17,7 @@ import { PlanDisplay } from '@/modules/chat/tools/PlanDisplay';
 import { ToolStatusBadge } from '@/modules/chat/tools/ToolStatusBadge';
 import { DiffStatsBadge } from '@/modules/chat/tools/DiffStatsBadge';
 import { parseToolPayload, summarizeDiff } from '@/modules/chat/utils/messageTransforms';
+import { useMarkdownWorkspace } from '@/modules/chat/context/MarkdownWorkspaceContext';
 import { PluginToolRenderer, findToolRendererPlugin, useOptionalPlugins } from '@/modules/plugins';
 
 type ToolRendererProps = {
@@ -94,6 +95,7 @@ export const ToolRenderer: React.FC<ToolRendererProps> = memo(({
   disablePluginRenderer = false,
 }) => {
   const config = getToolConfig(toolName);
+  const { rootPath: workspaceRoot } = useMarkdownWorkspace();
   const displayConfig: any = mode === 'input' ? config.input : config.result;
   // Namespaced MCP ids are unreadable as-is; every renderer gets the friendly
   // form while lookups keep using the provider's real tool name.
@@ -187,7 +189,7 @@ export const ToolRenderer: React.FC<ToolRendererProps> = memo(({
         <BashEditDiff
           toolUseResult={toolResult?.toolUseResult}
           onFileOpen={onFileOpen}
-          projectRoot={selectedProject?.fullPath}
+          projectRoot={workspaceRoot ?? selectedProject?.fullPath}
         />
       </>
     );

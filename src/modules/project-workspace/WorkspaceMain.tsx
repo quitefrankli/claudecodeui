@@ -10,17 +10,28 @@ import { PluginTabContent } from '@/modules/plugins';
 import { BrowserUsePanel, useBrowserUseEnabled } from '@/modules/browser-use';
 import { usePaletteOpsRegister } from '@/modules/command-palette';
 import { TaskMasterPanel, useTaskMasterProjectSync, useTasksSettings } from '@/modules/task-master';
-import type { AppTab, DirectoryRevealRequest, Project, ProjectSession, SessionEstablishedContext, SessionNavigationOptions, SettingsMainTab } from '@/shared/types';
+import type { AppTab, CodeEditorDiffInfo, DirectoryRevealRequest, Project, ProjectSession, SessionEstablishedContext, SessionNavigationOptions, SessionWorkspace, SettingsMainTab } from '@/shared/types';
 import { useUiPreferences } from '@/shared/context/UiPreferencesContext';
 import { getSessionTitle } from '@/shared/utils';
 import { useFileOpenResolver } from '@/modules/project-workspace/hooks/useFileOpenResolver';
 import { EditorSidebar, useEditorSidebar } from '@/modules/code-editor';
 import WorkspaceHeader from '@/modules/project-workspace/WorkspaceHeader';
+import SessionFolderState from '@/modules/project-workspace/SessionFolderState';
 import WorkspaceStateView from '@/modules/project-workspace/WorkspaceStateView';
 import WorkspaceErrorBoundary from '@/modules/project-workspace/WorkspaceErrorBoundary';
 
 // The graph library is only needed by those who open the map.
 const SessionMap = lazy(async () => ({ default: (await import('@/modules/session-map')).SessionMap }));
+
+/** A file asked for while the session's folder was still unknown. */
+type PendingFileOpen = {
+  sessionId: string | null;
+  filePath: string;
+  diffInfo: CodeEditorDiffInfo | null;
+  line: number | null;
+  /** The path may be partial (a link in the chat) and has to be found in the folder first. */
+  isReference: boolean;
+};
 
 type WorkspaceMainProps = {
   selectedProject: Project | null;
@@ -29,6 +40,8 @@ type WorkspaceMainProps = {
   attentionSessionIds: ReadonlySet<string>;
   /** The session id the route names, so the composer never mistakes "not resolved yet" for "brand-new chat". */
   routeSessionId?: string | null;
+  /** The folder the selected session works in: read files, git and the shell through this, and everything else through `selectedProject`. */
+  workspace: SessionWorkspace;
   activeTab: AppTab;
   setActiveTab: Dispatch<SetStateAction<AppTab>>;
   ws: WebSocket | null;
@@ -57,6 +70,7 @@ function WorkspaceMain({
   selectedSession,
   attentionSessionIds,
   routeSessionId = null,
+  workspace,
   activeTab,
   setActiveTab,
   ws,
@@ -100,17 +114,91 @@ function WorkspaceMain({
     resizeHandleRef,
     handleFileOpen,
     handleCloseEditor,
+    closeUnlessUnsaved,
     handleToggleEditorExpand,
     handleResizeStart,
     handleUnsavedChangesChange,
   } = useEditorSidebar({
-    selectedProject,
+    selectedProject: workspace.project,
     isMobile,
   });
 
   // Resolves bare/partial file references (e.g. links inside chat messages) to
   // real project files before opening them in the in-app editor.
-  const resolvedFileOpen = useFileOpenResolver(selectedProject, handleFileOpen);
+  const resolvedFileOpen = useFileOpenResolver(workspace.project, handleFileOpen);
+
+  const selectedSessionId = selectedSession?.id ?? null;
+  const { status: workspaceStatus, reload: reloadWorkspace } = workspace;
+  const isWorkspaceReady = workspaceStatus === 'ready';
+
+  // Moving into or out of a session's worktree leaves the open file behind: the
+  // same path names another file there. Must run before the effect that opens a
+  // waiting file.
+  const workspaceId = workspace.project?.projectId ?? null;
+  const isWorktree = workspace.worktree !== null;
+  const previousFolderRef = useRef<{ workspaceId: string; isWorktree: boolean } | null>(null);
+  useEffect(() => {
+    if (!workspaceId) {
+      return;
+    }
+    const previous = previousFolderRef.current;
+    previousFolderRef.current = { workspaceId, isWorktree };
+    if (previous && previous.workspaceId !== workspaceId && (previous.isWorktree || isWorktree)) {
+      closeUnlessUnsaved();
+    }
+  }, [closeUnlessUnsaved, isWorktree, workspaceId]);
+
+  const pendingFileOpenRef = useRef<PendingFileOpen | null>(null);
+
+  // Opens the file, or keeps it until the session's folder is known. Where the
+  // lookup failed, the files tab says so and offers to try again.
+  const openWhenReady = useCallback((request: Omit<PendingFileOpen, 'sessionId'>): boolean => {
+    if (!isWorkspaceReady) {
+      pendingFileOpenRef.current = { ...request, sessionId: selectedSessionId };
+      if (workspaceStatus === 'error') {
+        setActiveTab('files');
+      }
+      return false;
+    }
+    if (request.isReference) {
+      resolvedFileOpen(request.filePath, request.diffInfo ?? undefined, request.line);
+      return true;
+    }
+    return handleFileOpen(request.filePath, request.diffInfo, request.line);
+  }, [handleFileOpen, isWorkspaceReady, resolvedFileOpen, selectedSessionId, setActiveTab, workspaceStatus]);
+
+  useEffect(() => {
+    const pending = pendingFileOpenRef.current;
+    if (!pending || workspaceStatus === 'loading') {
+      return;
+    }
+    pendingFileOpenRef.current = null;
+    if (pending.sessionId === selectedSessionId) {
+      // After a failure this shows the files tab and keeps waiting.
+      openWhenReady(pending);
+    }
+  }, [openWhenReady, selectedSessionId, workspaceStatus]);
+
+  const openWorkspaceFile = useCallback(
+    (filePath: string, diffInfo: CodeEditorDiffInfo | null = null, line: number | null = null) =>
+      openWhenReady({ filePath, diffInfo, line, isReference: false }),
+    [openWhenReady],
+  );
+
+  // The folder the files and git panels last showed. They stay mounted, hidden,
+  // while the next one is looked up, so switching between sessions keeps the
+  // open tab and expanded folders.
+  const panelProjectRef = useRef(workspace.project);
+  if (workspace.project) {
+    panelProjectRef.current = workspace.project;
+  }
+  const panelProject = panelProjectRef.current;
+
+  // Merging or removing a worktree can change the selected session's own.
+  const refreshProjectsAndWorkspace = useCallback(() => {
+    onProjectsRefresh();
+    reloadWorkspace();
+  }, [onProjectsRefresh, reloadWorkspace]);
 
   useEffect(() => {
     if (!shouldShowTasksTab && activeTab === 'tasks') {
@@ -125,7 +213,6 @@ function WorkspaceMain({
   }, [shouldShowBrowserTab, activeTab, setActiveTab]);
 
   // A session picked anywhere while the map is open, its sidebar included, opens beside it.
-  const selectedSessionId = selectedSession?.id ?? null;
   const previousSessionIdRef = useRef(selectedSessionId);
   useEffect(() => {
     if (selectedSessionId && selectedSessionId !== previousSessionIdRef.current && activeTab === 'map') {
@@ -151,15 +238,15 @@ function WorkspaceMain({
   }, [setActiveTab]);
 
   const openFile = useCallback((filePath: string) => {
-    if (handleFileOpen(filePath)) {
+    if (openWorkspaceFile(filePath)) {
       setActiveTab('files');
     }
-  }, [handleFileOpen, setActiveTab]);
+  }, [openWorkspaceFile, setActiveTab]);
 
   // Opens the editor side panel in place, keeping the current tab (e.g. chat).
   const openFileInEditor = useCallback((filePath: string, line?: number | null) => {
-    resolvedFileOpen(filePath, undefined, line);
-  }, [resolvedFileOpen]);
+    openWhenReady({ filePath, diffInfo: null, line: line ?? null, isReference: true });
+  }, [openWhenReady]);
 
   // Directories cannot be read as text: reveal them in the file tree instead.
   const openDirectory = useCallback((directoryPath: string) => {
@@ -184,6 +271,9 @@ function WorkspaceMain({
 
   const isChatBesideMap = isMapTab && isMapChatOpen && !isMobile && selectedProject !== null && selectedSession !== null;
   const isChatVisible = activeTab === 'chat' || isChatBesideMap;
+  const folderState = isWorkspaceReady
+    ? null
+    : <SessionFolderState hasFailed={workspaceStatus === 'error'} onRetry={reloadWorkspace} />;
 
   return (
     <div className="flex h-full flex-col">
@@ -239,11 +329,12 @@ function WorkspaceMain({
                   <ChatInterface
                     isActive={isChatVisible}
                     selectedProject={selectedProject}
+                    workspace={workspace}
                     selectedSession={selectedSession}
                     routeSessionId={routeSessionId}
                     ws={ws}
                     sendMessage={sendMessage}
-                    onFileOpen={handleFileOpen}
+                    onFileOpen={openWorkspaceFile}
                     onNavigateToSession={onNavigateToSession}
                     onStartNewSession={onNewSession}
                     onSessionEstablished={onSessionEstablished}
@@ -276,34 +367,47 @@ function WorkspaceMain({
 
           {activeTab === 'files' && selectedProject && (
             <div className="h-full overflow-hidden">
-              <FileTree
-                selectedProject={selectedProject}
-                onFileOpen={handleFileOpen}
-                revealDirectory={revealDirectory}
-              />
+              {folderState}
+              {panelProject && (
+                <div className={isWorkspaceReady ? 'h-full' : 'hidden'}>
+                  <FileTree
+                    selectedProject={panelProject}
+                    onFileOpen={openWorkspaceFile}
+                    revealDirectory={isWorkspaceReady ? revealDirectory : null}
+                  />
+                </div>
+              )}
             </div>
           )}
 
           {activeTab === 'shell' && selectedProject && (
             <div className="h-full w-full overflow-hidden">
-              <StandaloneShell
-                project={selectedProject}
-                session={selectedSession}
-                showHeader={false}
-                isActive={activeTab === 'shell'}
-              />
+              {/* Never kept mounted like the others: it would start the new session in the old folder. */}
+              {folderState ?? (
+                <StandaloneShell
+                  project={workspace.project}
+                  session={selectedSession}
+                  showHeader={false}
+                  isActive={activeTab === 'shell'}
+                />
+              )}
             </div>
           )}
 
           {activeTab === 'git' && selectedProject && (
             <div className="h-full overflow-hidden">
-              <GitPanel
-                selectedProject={selectedProject}
-                isMobile={isMobile}
-                onFileOpen={handleFileOpen}
-                onProjectSelect={onProjectSelect}
-                onProjectsRefresh={onProjectsRefresh}
-              />
+              {folderState}
+              {panelProject && (
+                <div className={isWorkspaceReady ? 'h-full' : 'hidden'}>
+                  <GitPanel
+                    selectedProject={panelProject}
+                    isMobile={isMobile}
+                    onFileOpen={openWorkspaceFile}
+                    onProjectSelect={onProjectSelect}
+                    onProjectsRefresh={refreshProjectsAndWorkspace}
+                  />
+                </div>
+              )}
             </div>
           )}
 
@@ -317,6 +421,7 @@ function WorkspaceMain({
 
           {activeTab.startsWith('plugin:') && selectedProject && (
             <div className="h-full overflow-hidden">
+              {/* Plugins get the real project: they pass its id and path back to archive or delete it. */}
               <PluginTabContent
                 pluginName={activeTab.replace('plugin:', '')}
                 selectedProject={selectedProject}
@@ -338,7 +443,7 @@ function WorkspaceMain({
             onCloseEditor={handleCloseEditor}
             onToggleEditorExpand={handleToggleEditorExpand}
             onUnsavedChangesChange={handleUnsavedChangesChange}
-            projectPath={selectedProject.path}
+            projectPath={workspace.project?.path}
             fillSpace={activeTab === 'files'}
           />
         )}

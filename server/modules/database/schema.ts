@@ -185,6 +185,23 @@ CREATE TABLE IF NOT EXISTS session_worktrees (
 );
 `;
 
+/**
+ * Database initialization and migrations create the per-project settings for
+ * isolating new sessions. A project without a row uses the defaults.
+ */
+export const PROJECT_ISOLATION_SETTINGS_TABLE_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS project_isolation_settings (
+    project_path TEXT PRIMARY KEY NOT NULL,
+    enabled BOOLEAN NOT NULL,
+    -- JSON array of paths relative to the project.
+    copy_files TEXT NOT NULL,
+    setup_command TEXT NOT NULL,
+    FOREIGN KEY (project_path) REFERENCES projects(project_path)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE
+);
+`;
+
 export const LAST_SCANNED_AT_SQL = `
 CREATE TABLE IF NOT EXISTS scan_state (
   id INTEGER PRIMARY KEY CHECK (id = 1),

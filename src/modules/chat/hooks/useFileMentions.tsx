@@ -19,7 +19,8 @@ export type MentionableFile = {
 };
 
 type UseFileMentionsOptions = {
-  selectedProject: Project | null;
+  /** The folder `@` lists files from: the project, or the open session's worktree. */
+  fileProject: Project | null;
   input: string;
   setInput: Dispatch<SetStateAction<string>>;
   textareaRef: RefObject<HTMLTextAreaElement>;
@@ -54,8 +55,8 @@ const haveSameFiles = (left: MentionableFile[], right: MentionableFile[]) =>
     (file, index) => file.path === right[index].path && file.relativePath === right[index].relativePath,
   );
 
-export function useFileMentions({ selectedProject, input, setInput, textareaRef }: UseFileMentionsOptions) {
-  const projectId = selectedProject?.projectId;
+export function useFileMentions({ fileProject, input, setInput, textareaRef }: UseFileMentionsOptions) {
+  const projectId = fileProject?.projectId;
   const [fileList, setFileList] = useState<MentionableFile[]>([]);
   const [fileMentions, setFileMentions] = useState<string[]>([]);
   const [filteredFiles, setFilteredFiles] = useState<MentionableFile[]>([]);

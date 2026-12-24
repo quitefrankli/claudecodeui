@@ -43,7 +43,7 @@ const renderMentions = () => {
   const textareaRef: RefObject<HTMLTextAreaElement> = { current: null };
   const hook = renderHook(
     ({ input }: { input: string }) =>
-      useFileMentions({ selectedProject: project, input, setInput: vi.fn(), textareaRef }),
+      useFileMentions({ fileProject: project, input, setInput: vi.fn(), textareaRef }),
     { initialProps: { input: '' } },
   );
 

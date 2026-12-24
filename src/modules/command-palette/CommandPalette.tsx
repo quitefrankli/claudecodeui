@@ -42,6 +42,8 @@ type Page = 'actions' | 'files' | 'sessions' | 'commits' | 'branches';
 
 type CommandPaletteProps = {
   selectedProject: Project | null;
+  /** The project, or the selected session's worktree, that files and git are read from; null while it is unknown. */
+  workspaceId: string | null;
   onStartNewChat: (project: Project) => void;
   onOpenSettings: (tab?: string) => void;
   onShowTab?: (tab: AppTab) => void;
@@ -59,6 +61,7 @@ const NAV_TABS: Array<{ id: AppTab; labelKey: string; keywords: string }> = [
 /** Rendered by the project-workspace module to search projects, sessions, files, branches and commits and run their actions. */
 function CommandPalette({
   selectedProject,
+  workspaceId,
   onStartNewChat,
   onOpenSettings,
   onShowTab,
@@ -92,6 +95,7 @@ function CommandPalette({
   }, [open]);
 
   const projectId = selectedProject?.projectId;
+  const filesProjectId = workspaceId ?? undefined;
 
   const showActions = !page || page === 'actions';
   const showSessions = !page || page === 'sessions';
@@ -101,10 +105,10 @@ function CommandPalette({
 
   const sessions = useSessionsSource(projectId, open && showSessions);
   const messageMatches = useSessionMessageSearch(projectId, search, open && showSessions);
-  const files = useFilesSource(projectId, open && showFiles);
-  const commits = useCommitsSource(projectId, open && showCommits);
-  const branches = useBranchesSource(projectId, open && showBranches);
-  const git = useGitActions(projectId);
+  const files = useFilesSource(filesProjectId, open && showFiles);
+  const commits = useCommitsSource(filesProjectId, open && showCommits);
+  const branches = useBranchesSource(filesProjectId, open && showBranches);
+  const git = useGitActions(filesProjectId);
 
   const sessionRows = React.useMemo(() => {
     if (!showSessions) return [];
@@ -230,7 +234,7 @@ function CommandPalette({
               </CommandGroup>
             )}
 
-            {showActions && projectId && (
+            {showActions && filesProjectId && (
               <CommandGroup heading={t('commandPalette.groupGit')}>
                 <CommandItem
                   value={`${t('commandPalette.gitFetch')} fetch remote`}
@@ -297,7 +301,7 @@ function CommandPalette({
               </CommandGroup>
             )}
 
-            {showFiles && projectId && filesShown.length > 0 && (
+            {showFiles && filesProjectId && filesShown.length > 0 && (
               <CommandGroup heading={t('commandPalette.groupFiles')}>
                 {filesShown.map((f) => (
                   <CommandItem
@@ -316,7 +320,7 @@ function CommandPalette({
               </CommandGroup>
             )}
 
-            {showCommits && projectId && commitsShown.length > 0 && (
+            {showCommits && filesProjectId && commitsShown.length > 0 && (
               <CommandGroup heading={t('commandPalette.groupCommits')}>
                 {commitsShown.map((c) => (
                   <CommandItem
@@ -336,7 +340,7 @@ function CommandPalette({
               </CommandGroup>
             )}
 
-            {showBranches && projectId && branchesShown.length > 0 && (
+            {showBranches && filesProjectId && branchesShown.length > 0 && (
               <CommandGroup heading={t('commandPalette.groupBranches')}>
                 {branchesShown.map((b) => (
                   <CommandItem

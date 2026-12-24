@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import '@/modules/i18n';
-import type { AppTab, Project, ProjectSession } from '@/shared/types';
+import type { AppTab, Project, ProjectSession, SessionWorkspace } from '@/shared/types';
 
 const chat = vi.hoisted(() => ({ mounts: 0 }));
 
@@ -31,7 +31,7 @@ vi.mock('@/modules/task-master', () => ({
 }));
 vi.mock('@/modules/code-editor', () => ({
   EditorSidebar: () => null,
-  useEditorSidebar: () => ({ editorExpanded: false, handleFileOpen: () => true }),
+  useEditorSidebar: () => ({ editorExpanded: false, handleFileOpen: () => true, closeUnlessUnsaved: () => undefined }),
 }));
 vi.mock('@/shared/context/UiPreferencesContext', () => ({ useUiPreferences: () => ({}) }));
 vi.mock('@/modules/project-workspace/hooks/useFileOpenResolver', () => ({ useFileOpenResolver: () => () => undefined }));
@@ -45,6 +45,7 @@ const PROJECT: Project = {
 };
 const SESSION: ProjectSession = { id: 's1', summary: 'First session' };
 const noop = () => undefined;
+const WORKSPACE: SessionWorkspace = { status: 'ready', project: PROJECT, worktree: null, reload: noop };
 
 /** Stands in for the workspace state: navigating selects the session, as the route does in the app. */
 function Harness({ initialTab, isMobile = false, hasProject = true }: { initialTab: AppTab; isMobile?: boolean; hasProject?: boolean }) {
@@ -56,6 +57,7 @@ function Harness({ initialTab, isMobile = false, hasProject = true }: { initialT
       <WorkspaceMain
         selectedProject={hasProject || session ? PROJECT : null}
         selectedSession={session}
+        workspace={WORKSPACE}
         attentionSessionIds={new Set()}
         activeTab={activeTab}
         setActiveTab={setActiveTab}

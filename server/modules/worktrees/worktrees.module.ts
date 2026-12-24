@@ -1,6 +1,8 @@
-import { access } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, cp, mkdir } from 'node:fs/promises';
+import path from 'node:path';
 
-import { projectsDb } from '@/modules/database/index.js';
+import { projectsDb, sessionWorktreesDb } from '@/modules/database/index.js';
 import {
   createProject,
   deleteOrArchiveProject,
@@ -12,6 +14,7 @@ import type {
   WorktreeServices,
 } from '@/shared/types.js';
 import { AppError } from '@/shared/utils.js';
+import { createSessionWorktreeService } from '@/modules/worktrees/services/session-worktree.service.js';
 import { createWorktree } from '@/modules/worktrees/services/worktree-create.service.js';
 import { createAndOpenWorktree } from '@/modules/worktrees/services/worktree-create-and-open.service.js';
 import { runGitCommand } from '@/modules/worktrees/services/worktree-git.service.js';
@@ -19,6 +22,8 @@ import { listWorktrees } from '@/modules/worktrees/services/worktree-list.servic
 import { mergeWorktree } from '@/modules/worktrees/services/worktree-merge.service.js';
 import { openWorktreeAsProject } from '@/modules/worktrees/services/worktree-open.service.js';
 import { removeWorktree } from '@/modules/worktrees/services/worktree-remove.service.js';
+import { runSetupCommand } from '@/modules/worktrees/services/worktree-setup-command.service.js';
+import { createSessionWorktreesRouter } from '@/modules/worktrees/session-worktrees.routes.js';
 import { createWorktreesRouter } from '@/modules/worktrees/worktrees.routes.js';
 
 /**
@@ -46,7 +51,8 @@ const worktreeFileSystem: WorktreeFileSystem = {
  * these operations.
  */
 const worktreeProjects: WorktreeProjectGateway = {
-  getProjectPathById: (projectId) => projectsDb.getProjectPathById(projectId),
+  // Also takes a session's workspace id, so the Git panel can work in its worktree.
+  getProjectPathById: (projectId) => sessionWorktreesDb.resolveWorkspacePath(projectId),
   getProjectByPath: (projectPath) => projectsDb.getProjectPath(projectPath),
   createProject: (input) => createProject(input),
   restoreProject: (projectId) => restoreArchivedProject(projectId),
@@ -105,9 +111,35 @@ const worktreeServices: WorktreeServices = {
 };
 
 /**
+ * Worktrees of sessions. Used by the server entrypoint, which hands it to the
+ * session gateway (to isolate new sessions) and the chat gateway (to wait for
+ * their setup): both are loaded before this module and cannot import it.
+ */
+export const sessionWorktreeService = createSessionWorktreeService({
+  runGit: runGitCommand,
+  createWorktree: create,
+  records: sessionWorktreesDb,
+  registerProject: (projectPath) => {
+    projectsDb.createProjectPath(projectPath);
+  },
+  pathExists: worktreeFileSystem.pathExists,
+  async copy(from, to) {
+    await mkdir(path.dirname(to), { recursive: true });
+    // Copy-on-write where the disk can, which makes a copied node_modules cheap.
+    await cp(from, to, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
+  },
+  runSetupCommand,
+  logError: (message, error) => console.error(message, error),
+});
+
+/**
  * Worktrees router mounted by the server entrypoint at `/api/worktrees`.
  *
  * It is assembled here so other modules consume only the Worktrees barrel and
  * cannot depend on route or service implementation files.
  */
 export const worktreesRoutes = createWorktreesRouter(worktreeServices);
+worktreesRoutes.use('/sessions', createSessionWorktreesRouter({
+  ...sessionWorktreeService,
+  resolveProjectPath: worktreeServices.resolveProjectPath,
+}));

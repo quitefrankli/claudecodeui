@@ -46,7 +46,9 @@ const MAXIMUM_FILE_TREE_ENTRIES = 10_000;
 type FileTreeEntryFilter = (entryPath: string, isDirectory: boolean) => boolean;
 
 function includeEntryByHardExclusions(entryPath: string, isDirectory: boolean): boolean {
-  return !isDirectory || !HARD_EXCLUDED_DIRECTORY_NAMES.has(path.basename(entryPath));
+  const name = path.basename(entryPath);
+  // In a git worktree `.git` is a file that points at the repository.
+  return isDirectory ? !HARD_EXCLUDED_DIRECTORY_NAMES.has(name) : name !== '.git';
 }
 
 function includeEntryByFallbackDirectoryNames(entryPath: string, isDirectory: boolean): boolean {
