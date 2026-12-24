@@ -70,6 +70,13 @@ export const sessionWorktreesDb = {
     return row ?? null;
   },
 
+  /** Whether another session that is not archived, such as a fork, runs in this worktree. */
+  isUsedByOtherSession(worktreePath: string, sessionId: string): boolean {
+    return getConnection()
+      .prepare('SELECT 1 FROM sessions WHERE worktree_path = ? AND session_id <> ? AND isArchived = 0 LIMIT 1')
+      .get(normalizeProjectPath(worktreePath), sessionId) !== undefined;
+  },
+
   /**
    * The folder behind a project id or, for `session:<session id>`, the worktree
    * that session runs in. Null when there is none; it never falls back to the

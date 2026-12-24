@@ -8,6 +8,7 @@ import {
   deleteOrArchiveProject,
   restoreArchivedProject,
 } from '@/modules/projects/index.js';
+import { providerRuntimeService } from '@/modules/providers/index.js';
 import { chatRunRegistry } from '@/modules/websocket/index.js';
 import type {
   WorktreeFileSystem,
@@ -114,8 +115,8 @@ const worktreeServices: WorktreeServices = {
 
 /**
  * Worktrees of sessions. Used by the server entrypoint, which hands it to the
- * session gateway (to isolate new sessions) and the chat gateway (to wait for
- * their setup): both are loaded before this module and cannot import it.
+ * session gateway (to isolate new sessions and clean up after old ones) and the
+ * chat gateway (to wait for their setup): both are loaded before this module and cannot import it.
  */
 export const sessionWorktreeService = createSessionWorktreeService({
   runGit: runGitCommand,
@@ -131,6 +132,8 @@ export const sessionWorktreeService = createSessionWorktreeService({
     await cp(from, to, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
   },
   runSetupCommand,
+  isAgentBusy: (sessionId) => chatRunRegistry.isProcessing(sessionId)
+    || providerRuntimeService.hasBackgroundWork(sessionId),
   logError: (message, error) => console.error(message, error),
 });
 

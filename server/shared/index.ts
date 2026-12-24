@@ -15,3 +15,6 @@ export { sliceTailPage } from './utils.js';
 // Session persistence uses canonical path normalization and fork/history metadata.
 export { getSessionWorkingDirectory, normalizeProjectPath } from './utils.js';
 export type { SessionForkAncestor } from './types.js';
+
+// Providers calls the Worktrees module through this contract; the entrypoint connects them.
+export type { SessionWorktreeGateway, SessionWorktreeRelease, UnmergedWorkChoice } from './types.js';

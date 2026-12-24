@@ -15,7 +15,7 @@ import {
     initializeSessionsWatcher,
     providerRuntimeService,
     reapOrphanedOpenCodeServers,
-    setSessionWorktreeCreator,
+    setSessionWorktreeGateway,
 } from '@/modules/providers/index.js';
 import { chatRunRegistry, countShellsInUse, createWebSocketServer } from '@/modules/websocket/index.js';
 
@@ -122,7 +122,7 @@ const agentRoutes = createAgentModule({
 chatRunRegistry.setRetentionGuard((sessionId) => providerRuntimeService.hasBackgroundWork(sessionId));
 
 // New chats run in a worktree of their own, unless their project opted out.
-setSessionWorktreeCreator((session) => sessionWorktreeService.createForSession(session));
+setSessionWorktreeGateway(sessionWorktreeService);
 
 const webSocketServer = createWebSocketServer(server, {
     verifyClient: {
@@ -131,6 +131,7 @@ const webSocketServer = createWebSocketServer(server, {
     },
     chat: {
         runtime: providerRuntimeService,
+        restoreSessionFolder: (sessionId) => sessionWorktreeService.restoreForSession(sessionId),
         waitForSessionSetup: (sessionId) => sessionWorktreeService.waitForSetup(sessionId),
     },
     shell: {

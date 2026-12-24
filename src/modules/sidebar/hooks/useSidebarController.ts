@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 
-import { api } from '@/shared/api';
+import { ApiRequestError, api, readApiJson } from '@/shared/api';
 import { subscribeToUserPreferences, writeUserPreferences } from '@/shared/userSettings';
 import { usePaletteOps } from '@/modules/command-palette';
-import type { ArchivedProjectListItem, ArchivedSessionListItem, ConversationProjectResult, ConversationSearchResults, LLMProvider, Project, ProjectSession, ProjectSortOrder, RecentConversationListItem, SearchProgress, ActiveSidebarRename, PendingSidebarDeletion, SessionTitleSearchResult, SessionWithProvider, SidebarSearchMode, SidebarSessionSelection } from '@/shared/types';
+import type { ArchivedProjectListItem, ArchivedSessionListItem, ConversationProjectResult, ConversationSearchResults, LLMProvider, Project, ProjectSession, ProjectSortOrder, RecentConversationListItem, SearchProgress, ActiveSidebarRename, PendingSidebarDeletion, SessionTitleSearchResult, SessionWithProvider, SidebarSearchMode, SidebarSessionSelection, UnmergedSessionWork } from '@/shared/types';
 import {
   filterProjects,
   getAllSessions,
@@ -926,9 +926,13 @@ export function useSidebarController({
 
   // Shared by archive and permanent delete: the server takes the same route for
   // both, and either way the session leaves the active lists.
-  const removeSession = useCallback(async (sessionId: string, hardDelete: boolean) => {
+  const removeSession = useCallback(async (
+    sessionId: string,
+    hardDelete: boolean,
+    unmergedWork: 'ask' | 'keep' | 'delete' = 'ask',
+  ) => {
     try {
-      const response = await api.deleteSession(sessionId, hardDelete);
+      const response = await api.deleteSession(sessionId, hardDelete, unmergedWork);
 
       if (response.ok) {
         onSessionDelete?.(sessionId);
@@ -944,11 +948,21 @@ export function useSidebarController({
         });
         await fetchArchivedSessions();
       } else {
-        const errorText = await response.text();
+        const error: unknown = await readApiJson(response).catch((reason: unknown) => reason);
+        const code = error instanceof ApiRequestError ? error.code : undefined;
+        if (code === 'SESSION_WORK_UNMERGED') {
+          const work = (error as ApiRequestError).details as UnmergedSessionWork;
+          setPendingDeletion({ kind: 'unmergedWork', sessionId, hardDelete, ...work });
+          return;
+        }
         console.error(`[Sidebar] Failed to ${hardDelete ? 'delete' : 'archive'} session:`, {
           status: response.status,
-          error: errorText,
+          error,
         });
+        if (code === 'SESSION_BUSY') {
+          alert(t('messages.sessionBusy'));
+          return;
+        }
         alert(hardDelete
           ? t('messages.deleteSessionFailed')
           : t('messages.archiveSessionFailed', 'Failed to archive session. Please try again.'));
@@ -975,6 +989,16 @@ export function useSidebarController({
     const { sessionId } = pendingDeletion;
     setPendingDeletion(null);
     await removeSession(sessionId, true);
+  }, [pendingDeletion, removeSession]);
+
+  const confirmUnmergedWork = useCallback(async (unmergedWork: 'keep' | 'delete') => {
+    if (pendingDeletion?.kind !== 'unmergedWork') {
+      return;
+    }
+
+    const { hardDelete, sessionId } = pendingDeletion;
+    setPendingDeletion(null);
+    await removeSession(sessionId, hardDelete, unmergedWork);
   }, [pendingDeletion, removeSession]);
 
   const setProjectSessionSelection = useCallback((selection: SidebarSessionSelection) => {
@@ -1365,6 +1389,7 @@ export function useSidebarController({
     showDeleteSessionConfirmation,
     archiveSession,
     confirmDeleteSession,
+    confirmUnmergedWork,
     sessionSelection,
     setProjectSessionSelection,
     toggleSessionSelected,

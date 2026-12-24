@@ -1,11 +1,13 @@
 import path from 'node:path';
 
-import { countChangedFiles } from '@/modules/worktrees/services/worktree-git.service.js';
+import { countChangedFiles, listWorktreePorcelainEntries } from '@/modules/worktrees/services/worktree-git.service.js';
 import type {
   CreateWorktreeInput,
   CreateWorktreeResult,
   GitCommandRunner,
   ProjectIsolationSettings,
+  SessionWorktreeRelease,
+  UnmergedWorkChoice,
 } from '@/shared/types.js';
 import { AppError } from '@/shared/utils.js';
 
@@ -23,6 +25,7 @@ type SessionWorktreeDependencies = {
   records: {
     register(record: SessionWorktreeRecord): void;
     getBySessionId(sessionId: string): SessionWorktreeRecord | null;
+    isUsedByOtherSession(worktreePath: string, sessionId: string): boolean;
     getSettings(projectPath: string): ProjectIsolationSettings;
     saveSettings(projectPath: string, settings: ProjectIsolationSettings): void;
   };
@@ -33,6 +36,8 @@ type SessionWorktreeDependencies = {
   copy(from: string, to: string): Promise<void>;
   /** Runs a shell command; rejects with the end of its output when it fails. */
   runSetupCommand(command: string, cwd: string): Promise<void>;
+  /** Whether the session's agent, or something it left running, is at work. */
+  isAgentBusy(sessionId: string): boolean;
   logError(message: string, error: unknown): void;
 };
 
@@ -106,6 +111,9 @@ export function createSessionWorktreeService(dependencies: SessionWorktreeDepend
   // Set up by a command that is still running, by session id. Lost with the
   // server, which ends the command as well; the session then simply starts.
   const pendingSetups = new Map<string, Promise<string | null>>();
+  // Worktrees being made again, by folder: opening a session and sending to it
+  // can both ask for that at once.
+  const pendingRestores = new Map<string, Promise<void>>();
 
   /**
    * What a worktree of this project would start from. Null when there is
@@ -151,6 +159,96 @@ export function createSessionWorktreeService(dependencies: SessionWorktreeDepend
       baseBranch: base?.branch ?? null,
       uncommittedFileCount: base ? await countChangedFiles(projectPath, runGit) : 0,
     };
+  }
+
+  /** Copies in what git does not carry over, records the worktree and starts its setup. */
+  async function prepareWorktree(input: {
+    sessionId: string;
+    projectPath: string;
+    workingDirectory: string;
+    branch: string;
+    base: ProjectBase;
+    settings: ProjectIsolationSettings;
+  }): Promise<void> {
+    const { base, projectPath, sessionId, settings, workingDirectory } = input;
+    for (const file of settings.copyFiles) {
+      const source = path.join(projectPath, file);
+      const target = path.join(workingDirectory, file);
+      // A tracked file is already there, as of the commit.
+      if (await dependencies.pathExists(source) && !await dependencies.pathExists(target)) {
+        await dependencies.copy(source, target);
+      }
+    }
+    dependencies.registerProject(projectPath);
+    records.register({
+      worktree_path: workingDirectory,
+      project_path: projectPath,
+      branch: input.branch,
+      base_branch: base.branch ?? '',
+      base_commit: base.commit,
+    });
+
+    if (settings.setupCommand) {
+      pendingSetups.set(sessionId, dependencies.runSetupCommand(settings.setupCommand, workingDirectory)
+        .then(() => null, (error: unknown) => (error instanceof Error ? error.message : String(error)))
+        .finally(() => pendingSetups.delete(sessionId)));
+    }
+  }
+
+  const readLine = async (args: string[], cwd: string) => (await runGit(args, cwd)).stdout.trim();
+
+  /**
+   * What would be lost with a worktree and its branch: files that are not
+   * committed, and commits no other branch or tag has. Null when `record` is
+   * not a worktree of its project after all, and so nothing of ours to remove.
+   */
+  async function readUnmergedWork(record: SessionWorktreeRecord) {
+    const root = await readLine(['rev-parse', '--show-toplevel'], record.worktree_path);
+    if (root === await readLine(['rev-parse', '--show-toplevel'], record.project_path)) {
+      return null;
+    }
+    const hasBranch = await runGit(['rev-parse', '-q', '--verify', `refs/heads/${record.branch}`], root)
+      .then(() => true, () => false);
+    const [uncommittedFileCount, commits] = await Promise.all([
+      countChangedFiles(root, runGit),
+      // The agent may have moved to another branch, so both count.
+      readLine([
+        'rev-list', '--count', 'HEAD', ...(hasBranch ? [`refs/heads/${record.branch}`] : []),
+        '--not', `--exclude=${record.branch}`, '--branches', '--tags', '--remotes',
+      ], root),
+    ]);
+    return { root, hasBranch, uncommittedFileCount, commitCount: Number(commits) };
+  }
+
+  async function recreate(sessionId: string, record: SessionWorktreeRecord): Promise<void> {
+    const base = await readProjectBase(record.project_path);
+    if (!base) {
+      throw new Error(`${record.project_path} has no commit to start from`);
+    }
+    // Deleted by hand, git still has it registered and its branch in use.
+    const entries = await listWorktreePorcelainEntries(record.project_path, runGit);
+    for (const entry of entries) {
+      const isOurs = entry.branch === record.branch
+        || record.worktree_path === entry.path
+        || record.worktree_path.startsWith(entry.path + path.sep);
+      if (isOurs && !await dependencies.pathExists(entry.path)) {
+        await runGit(['worktree', 'remove', '--force', entry.path], record.project_path);
+      }
+    }
+    // The branch decides the folder, so it ends up where it was.
+    const created = await dependencies.createWorktree({
+      projectPath: record.project_path,
+      branch: record.branch,
+      baseBranch: base.commit,
+    });
+    await prepareWorktree({
+      sessionId,
+      projectPath: record.project_path,
+      workingDirectory: path.join(created.worktreePath, base.prefix),
+      branch: created.branch,
+      base,
+      settings: records.getSettings(record.project_path),
+    });
   }
 
   return {
@@ -199,28 +297,7 @@ export function createSessionWorktreeService(dependencies: SessionWorktreeDepend
           baseBranch: base.commit,
         });
         const workingDirectory = path.join(created.worktreePath, base.prefix);
-        for (const file of settings.copyFiles) {
-          const source = path.join(projectPath, file);
-          const target = path.join(workingDirectory, file);
-          // A tracked file is already there, as of the commit.
-          if (await dependencies.pathExists(source) && !await dependencies.pathExists(target)) {
-            await dependencies.copy(source, target);
-          }
-        }
-        dependencies.registerProject(projectPath);
-        records.register({
-          worktree_path: workingDirectory,
-          project_path: projectPath,
-          branch: created.branch,
-          base_branch: base.branch ?? '',
-          base_commit: base.commit,
-        });
-
-        if (settings.setupCommand) {
-          pendingSetups.set(sessionId, dependencies.runSetupCommand(settings.setupCommand, workingDirectory)
-            .then(() => null, (error: unknown) => (error instanceof Error ? error.message : String(error)))
-            .finally(() => pendingSetups.delete(sessionId)));
-        }
+        await prepareWorktree({ sessionId, projectPath, workingDirectory, branch: created.branch, base, settings });
         return workingDirectory;
       } catch (error) {
         if (created) {
@@ -246,6 +323,84 @@ export function createSessionWorktreeService(dependencies: SessionWorktreeDepend
      */
     waitForSetup(sessionId: string): Promise<string | null> | null {
       return pendingSetups.get(sessionId) ?? null;
+    },
+
+    /**
+     * Removes the worktree and branch of a session that is being archived or
+     * deleted. It stays while another session runs in it, or when it cannot be
+     * removed; `unmergedWork` decides what happens to work found nowhere else.
+     *
+     * Throws, before anything is removed, when the user has to be asked.
+     */
+    async releaseForSession(sessionId: string, unmergedWork: UnmergedWorkChoice): Promise<SessionWorktreeRelease> {
+      const record = records.getBySessionId(sessionId);
+      if (!record || !await dependencies.pathExists(record.worktree_path)) {
+        return 'none';
+      }
+      if (records.isUsedByOtherSession(record.worktree_path, sessionId)) {
+        return 'kept';
+      }
+      if (pendingSetups.has(sessionId) || dependencies.isAgentBusy(sessionId)) {
+        if (unmergedWork === 'keep') {
+          return 'kept';
+        }
+        throw new AppError('The session is still working. Stop it first.', { code: 'SESSION_BUSY', statusCode: 409 });
+      }
+
+      try {
+        const work = await readUnmergedWork(record);
+        if (!work) {
+          return 'kept';
+        }
+        const { commitCount, uncommittedFileCount } = work;
+        if (unmergedWork !== 'delete' && (commitCount > 0 || uncommittedFileCount > 0)) {
+          if (unmergedWork === 'keep') {
+            return 'kept';
+          }
+          throw new AppError('This session has work that is not merged', {
+            code: 'SESSION_WORK_UNMERGED',
+            statusCode: 409,
+            details: { branch: record.branch, commitCount, uncommittedFileCount },
+          });
+        }
+        // Without --force git checks once more that no file would be lost.
+        await runGit(
+          ['worktree', 'remove', ...(unmergedWork === 'delete' ? ['--force'] : []), work.root],
+          record.project_path,
+        );
+        if (work.hasBranch) {
+          // Fails when the branch is checked out elsewhere, where it is still wanted.
+          await runGit(['branch', '-D', record.branch], record.project_path)
+            .catch((error: unknown) => dependencies.logError(`[Worktrees] Could not delete branch ${record.branch}`, error));
+        }
+        return 'removed';
+      } catch (error) {
+        // Told apart from success only where it was asked for by name.
+        if (unmergedWork === 'delete' || (error instanceof AppError && error.code === 'SESSION_WORK_UNMERGED')) {
+          throw error;
+        }
+        dependencies.logError(`[Worktrees] Could not remove ${record.worktree_path}`, error);
+        return 'kept';
+      }
+    },
+
+    /**
+     * Makes a session's worktree again, in the same folder, when it is gone:
+     * its conversation can only go on there. Starts from its branch if that
+     * still exists, and from the project's current commit otherwise. Does
+     * nothing for a session that has its folder, or never had one.
+     */
+    async restoreForSession(sessionId: string): Promise<void> {
+      const record = records.getBySessionId(sessionId);
+      if (!record || await dependencies.pathExists(record.worktree_path)) {
+        return;
+      }
+      let restore = pendingRestores.get(record.worktree_path);
+      if (!restore) {
+        restore = recreate(sessionId, record).finally(() => pendingRestores.delete(record.worktree_path));
+        pendingRestores.set(record.worktree_path, restore);
+      }
+      await restore;
     },
 
     getForSession(sessionId: string) {

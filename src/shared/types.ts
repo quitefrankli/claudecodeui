@@ -1857,17 +1857,27 @@ export type ActiveSidebarRename =
   | { target: 'project'; id: string; draft: string }
   | { target: 'session'; id: string; projectId: string; draft: string };
 
+/** What only a session's worktree has: the details of the server's `SESSION_WORK_UNMERGED` error. */
+export type UnmergedSessionWork = {
+  branch: string;
+  commitCount: number;
+  uncommittedFileCount: number;
+};
+
 /**
  * The sidebar's pending delete confirmation. One value rather than a pair of
  * nullable states, so a project dialog and a session dialog cannot both be
  * open — they are portalled at the same z-index and would stack. The project
  * variant carries the session count the dialog warns with, and the `sessions`
  * variant the ids of a bulk delete, resolved when the dialog was opened.
+ * `unmergedWork` follows an archive or delete the server refused because the
+ * session's worktree holds work that is nowhere else.
  */
 export type PendingSidebarDeletion =
   | { kind: 'project'; project: Project; sessionCount: number }
   | { kind: 'session'; sessionId: string; sessionTitle: string }
-  | { kind: 'sessions'; sessionIds: string[] };
+  | { kind: 'sessions'; sessionIds: string[] }
+  | ({ kind: 'unmergedWork'; sessionId: string; hardDelete: boolean } & UnmergedSessionWork);
 
 /**
  * The sessions ticked for a bulk action, scoped to the one project whose list

@@ -19,6 +19,7 @@ import type {
   McpTransport,
   ProviderSkillCreateFile,
   ProviderSkillCreateInput,
+  UnmergedWorkChoice,
   UpsertProviderMcpServerInput,
 } from '@/shared/index.js';
 import { AppError, asyncHandler, createApiSuccessResponse, SIDE_QUESTION_ID_PATTERN } from '@/shared/index.js';
@@ -113,6 +114,17 @@ const readOptionalQueryString = (value: unknown): string | undefined => {
 
   const normalized = value.trim();
   return normalized.length > 0 ? normalized : undefined;
+};
+
+const parseUnmergedWork = (value: unknown): UnmergedWorkChoice | undefined => {
+  const choice = readOptionalQueryString(value);
+  if (choice === undefined || choice === 'ask' || choice === 'keep' || choice === 'delete') {
+    return choice;
+  }
+  throw new AppError('unmergedWork must be "ask", "keep" or "delete".', {
+    code: 'INVALID_QUERY_PARAMETER',
+    statusCode: 400,
+  });
 };
 
 const parseOptionalBooleanQuery = (value: unknown, name: string): boolean | undefined => {
@@ -1110,6 +1122,7 @@ router.delete(
     const result = await sessionsService.deleteOrArchiveSessionById(sessionId, {
       force,
       deletedFromDisk,
+      unmergedWork: parseUnmergedWork(req.query.unmergedWork),
     });
     res.json(createApiSuccessResponse(result));
   }),
@@ -1119,7 +1132,7 @@ router.post(
   '/sessions/:sessionId/restore',
   asyncHandler(async (req: Request, res: Response) => {
     const sessionId = parseSessionId(req.params.sessionId);
-    const result = sessionsService.restoreSessionById(sessionId);
+    const result = await sessionsService.restoreSessionById(sessionId);
     res.json(createApiSuccessResponse(result));
   }),
 );

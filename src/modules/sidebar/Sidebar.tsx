@@ -138,6 +138,7 @@ function Sidebar({
     showDeleteSessionConfirmation,
     archiveSession,
     confirmDeleteSession,
+    confirmUnmergedWork,
     sessionSelection,
     setProjectSessionSelection,
     toggleSessionSelected,
@@ -268,6 +269,7 @@ function Sidebar({
         onConfirmDeleteProject={confirmDeleteProject}
         onConfirmDeleteSession={confirmDeleteSession}
         onConfirmDeleteSessions={confirmDeleteSessions}
+        onConfirmUnmergedWork={confirmUnmergedWork}
         showVersionModal={showVersionModal}
         onCloseVersionModal={() => setShowVersionModal(false)}
         releaseInfo={releaseInfo}

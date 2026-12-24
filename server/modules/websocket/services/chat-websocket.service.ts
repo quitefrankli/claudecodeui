@@ -145,6 +145,8 @@ type ChatWebSocketDependencies = {
    * with the reason it failed, or null when it did not.
    */
   waitForSessionSetup?(sessionId: string): Promise<string | null> | null;
+  /** Makes the worktree of a session again if it had one that was removed. */
+  restoreSessionFolder?(sessionId: string): Promise<void>;
 };
 
 /**
@@ -447,7 +449,19 @@ async function dispatchRun(
     // notification, because a queued or scheduled turn often fails while
     // nobody is watching. The `finally` below emits the terminal `complete`.
     // `cwd || projectPath` is the directory Codex, Cursor and OpenCode pick.
-    const missingDirectoryError = describeMissingWorkingDirectory(runtimeOptions.cwd || runtimeOptions.projectPath);
+    const workingDirectory = runtimeOptions.cwd || runtimeOptions.projectPath;
+    let missingDirectoryError = describeMissingWorkingDirectory(workingDirectory);
+    if (missingDirectoryError && dependencies.restoreSessionFolder) {
+      try {
+        await dependencies.restoreSessionFolder(sessionId);
+        missingDirectoryError = describeMissingWorkingDirectory(workingDirectory);
+      } catch (error) {
+        missingDirectoryError += `\n\nIts worktree could not be made again: ${error instanceof Error ? error.message : String(error)}`;
+      }
+      if (chatRunRegistry.getRun(sessionId) !== run || run.status !== 'running') {
+        return { started: true, error: null };
+      }
+    }
     if (missingDirectoryError) {
       console.warn('[Chat] Working directory is missing; not starting the provider', { sessionId, provider });
       run.writer.send(createNormalizedMessage({ kind: 'error', content: missingDirectoryError, sessionId, provider }));

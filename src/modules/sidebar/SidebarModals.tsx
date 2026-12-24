@@ -8,6 +8,7 @@ import { Settings } from '@/modules/settings';
 import { VersionUpgradeModal } from '@/modules/version-upgrade';
 import type { InstallMode, PendingSidebarDeletion, Project, ReleaseInfo, SelfUpdateControls, SettingsProject } from '@/shared/types';
 import { normalizeProjectForSettings } from '@/modules/sidebar/utils/sidebarProjectFormatting';
+import UnmergedSessionWorkDialog from '@/modules/sidebar/UnmergedSessionWorkDialog';
 import { ProjectCreationWizard } from '@/modules/project-creation-wizard';
 
 type SidebarModalsProps = {
@@ -25,6 +26,8 @@ type SidebarModalsProps = {
   onConfirmDeleteSession: () => void;
   /** Archives or permanently deletes every session of the pending bulk selection. */
   onConfirmDeleteSessions: (hardDelete?: boolean) => void;
+  /** Archives or deletes the pending session after all, keeping or deleting its unmerged work. */
+  onConfirmUnmergedWork: (unmergedWork: 'keep' | 'delete') => void;
   showVersionModal: boolean;
   onCloseVersionModal: () => void;
   releaseInfo: ReleaseInfo | null;
@@ -62,6 +65,7 @@ export default function SidebarModals({
   onConfirmDeleteProject,
   onConfirmDeleteSession,
   onConfirmDeleteSessions,
+  onConfirmUnmergedWork,
   showVersionModal,
   onCloseVersionModal,
   releaseInfo,
@@ -248,6 +252,15 @@ export default function SidebarModals({
           </div>,
           document.body,
         )}
+
+      {pendingDeletion?.kind === 'unmergedWork' && (
+        <UnmergedSessionWorkDialog
+          pending={pendingDeletion}
+          onCancel={onCancelDeletion}
+          onConfirm={onConfirmUnmergedWork}
+          t={t}
+        />
+      )}
 
       <VersionUpgradeModal
         isOpen={showVersionModal}

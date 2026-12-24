@@ -136,6 +136,7 @@
     "restoreProjectError": "Error restoring project. Please try again.",
     "restoreSessionFailed": "Failed to restore session. Please try again.",
     "restoreSessionError": "Error restoring session. Please try again.",
+    "sessionBusy": "This session is still working. Stop it first, then try again.",
     "forkSessionError": "Could not fork this session. Please try again.",
     "deleteSessionsPartialFailure_one": "{{count}} session out of {{total}} could not be deleted. Please try again.",
     "deleteSessionsPartialFailure_other": "{{count}} of {{total}} sessions could not be deleted. Please try again."
@@ -194,6 +195,18 @@
     "archiveSessions_other": "Archive {{count}} sessions",
     "archiveSessionsNotice_one": "Archive keeps the session out of the active list while preserving its history.",
     "archiveSessionsNotice_other": "Archive keeps the sessions out of the active list while preserving their history."
+  },
+  "unmergedWork": {
+    "title": "This session has unmerged work",
+    "description": "Its worktree has changes that are not on any other branch:",
+    "commits_one": "{{count}} commit",
+    "commits_other": "{{count}} commits",
+    "files_one": "{{count}} file with uncommitted changes",
+    "files_other": "{{count}} files with uncommitted changes",
+    "archiveAndKeep": "Archive and keep the worktree",
+    "archiveAndDiscard": "Archive and delete this work",
+    "deleteAndKeep": "Delete session, keep the worktree",
+    "deleteAndDiscard": "Delete session and this work"
   },
   "running": {
     "emptyTitle": "No sessions running",

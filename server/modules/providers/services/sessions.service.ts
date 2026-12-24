@@ -21,6 +21,9 @@ import type {
   FetchHistoryResult,
   LLMProvider,
   NormalizedMessage,
+  SessionWorktreeGateway,
+  SessionWorktreeRelease,
+  UnmergedWorkChoice,
   WorkflowAgentActivity,
 } from '@/shared/index.js';
 import { AppError, createNormalizedMessage, getSessionWorkingDirectory, sliceTailPage } from '@/shared/index.js';
@@ -313,20 +316,15 @@ function resolveAgentMapFiles(sessionId: string): { files: AgentMapFiles; provid
 }
 
 /** Makes the worktree a new session runs in; null leaves it in the project folder. */
-type SessionWorktreeCreator = (session: {
-  sessionId: string;
-  sessionName: string;
-  projectPath: string;
-}) => Promise<string | null>;
+let sessionWorktrees: SessionWorktreeGateway = {
+  createForSession: async () => null,
+  releaseForSession: async () => 'none',
+  restoreForSession: async () => undefined,
+};
 
-let createSessionWorktree: SessionWorktreeCreator = async () => null;
-
-/**
- * Used by the server entrypoint to connect the Worktrees module, which loads
- * this one through Projects and so cannot be imported here.
- */
-export function setSessionWorktreeCreator(creator: SessionWorktreeCreator): void {
-  createSessionWorktree = creator;
+/** Used by the server entrypoint to connect the Worktrees module; see `SessionWorktreeGateway`. */
+export function setSessionWorktreeGateway(gateway: SessionWorktreeGateway): void {
+  sessionWorktrees = gateway;
 }
 
 function describeNewSession(
@@ -585,7 +583,7 @@ export const sessionsService = {
     initialMessage: string,
   ): Promise<CreateAppSessionResult> {
     const session = describeNewSession(provider, projectPath, initialMessage);
-    const worktreePath = await createSessionWorktree(session);
+    const worktreePath = await sessionWorktrees.createForSession(session);
     sessionsDb.createAppSession(
       session.sessionId, provider, session.projectPath, session.sessionName, true, worktreePath,
     );
@@ -994,8 +992,15 @@ export const sessionsService = {
     options: {
       force?: boolean;
       deletedFromDisk?: boolean;
+      /** Keeps such work unless told otherwise. */
+      unmergedWork?: UnmergedWorkChoice;
     } = {},
-  ): Promise<{ sessionId: string; action: 'archived' | 'deleted'; deletedFromDisk: boolean }> {
+  ): Promise<{
+    sessionId: string;
+    action: 'archived' | 'deleted';
+    deletedFromDisk: boolean;
+    worktree: SessionWorktreeRelease;
+  }> {
     const session = sessionsDb.getSessionById(sessionId);
     if (!session) {
       throw new AppError(`Session "${sessionId}" was not found.`, {
@@ -1004,12 +1009,16 @@ export const sessionsService = {
       });
     }
 
+    // First, as it may refuse, and finds the worktree through the session's row.
+    const worktree = await sessionWorktrees.releaseForSession(sessionId, options.unmergedWork ?? 'keep');
+
     if (!options.force) {
       sessionsDb.updateSessionIsArchived(sessionId, true);
       return {
         sessionId,
         action: 'archived',
         deletedFromDisk: false,
+        worktree,
       };
     }
 
@@ -1042,13 +1051,15 @@ export const sessionsService = {
       sessionId,
       action: 'deleted',
       deletedFromDisk: removedFromDisk,
+      worktree,
     };
   },
 
   /**
-   * Restores one archived session back into the active sidebar lists.
+   * Restores one archived session back into the active sidebar lists, with the
+   * worktree it ran in.
    */
-  restoreSessionById(sessionId: string): { sessionId: string; isArchived: false } {
+  async restoreSessionById(sessionId: string): Promise<{ sessionId: string; isArchived: false }> {
     const session = sessionsDb.getSessionById(sessionId);
     if (!session) {
       throw new AppError(`Session "${sessionId}" was not found.`, {
@@ -1057,6 +1068,12 @@ export const sessionsService = {
       });
     }
 
+    try {
+      await sessionWorktrees.restoreForSession(sessionId);
+    } catch (error) {
+      // Its history is still worth having back; the next message tries again.
+      console.error(`[Sessions] Could not restore the worktree of session ${sessionId}:`, error);
+    }
     sessionsDb.updateSessionIsArchived(sessionId, false);
     return { sessionId, isArchived: false };
   },

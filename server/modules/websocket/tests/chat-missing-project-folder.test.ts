@@ -418,6 +418,29 @@ test('a session whose worktree is gone does not fall back to the project folder'
   });
 });
 
+test('a send to a session whose worktree was removed makes it again first', async () => {
+  await withSession({ pickProjectPath: async (tempDirectory) => tempDirectory }, async ({ projectPath }) => {
+    const worktreePath = path.join(projectPath!, 'removed-worktree');
+    getConnection().prepare('UPDATE sessions SET worktree_path = ? WHERE session_id = ?').run(worktreePath, SESSION_ID);
+    const sendWith = async (restoreSessionFolder: () => Promise<void>) => {
+      const socket = createFakeSocket();
+      const runs: RunCall[] = [];
+      handleChatConnection(socket as never, { user: { id: 1 } } as never, { runtime: runtime(runs), restoreSessionFolder });
+      socket.emit('message', JSON.stringify({ type: 'chat.send', sessionId: SESSION_ID, content: 'hello' }));
+      await waitForComplete(socket);
+      return { runs, error: socket.frames.find((frame) => frame.kind === 'error') };
+    };
+
+    const failed = await sendWith(async () => { throw new Error('branch is checked out elsewhere'); });
+    assert.equal(failed.runs.length, 0);
+    assert.match(String(failed.error?.content), /could not be made again: branch is checked out elsewhere/);
+
+    const restored = await sendWith(async () => { await mkdir(worktreePath); });
+    assert.equal(restored.error, undefined);
+    assert.equal(restored.runs[0].options.cwd, worktreePath);
+  });
+});
+
 test('the first turn waits for the worktree to be set up, and reports a failed setup before it starts', async () => {
   await withSession({ pickProjectPath: async (tempDirectory) => tempDirectory }, async () => {
     const socket = createFakeSocket();

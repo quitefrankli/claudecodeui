@@ -55,6 +55,7 @@ async function withRepository(
         await cp(from, to, { recursive: true });
       },
       runSetupCommand,
+      isAgentBusy: () => false,
       logError: () => {},
       ...overrides,
     });

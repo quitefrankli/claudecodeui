@@ -1608,6 +1608,29 @@ export type ProjectIsolationSettings = {
 };
 
 /**
+ * What to do with work that only a session's worktree has when the session is
+ * archived or deleted: refuse so that the user can be asked, keep the worktree,
+ * or delete the work with it. The provider routes read it from the request and
+ * the Worktrees module acts on it.
+ */
+export type UnmergedWorkChoice = 'ask' | 'keep' | 'delete';
+
+/** What became of a session's worktree when the session was archived or deleted. */
+export type SessionWorktreeRelease = 'none' | 'removed' | 'kept';
+
+/**
+ * What the Sessions service needs from the Worktrees module, which loads it
+ * through Projects and so cannot be imported there. The server entrypoint
+ * connects the two.
+ */
+export type SessionWorktreeGateway = {
+  /** Returns the folder the new session runs in, or null for the project folder. */
+  createForSession(session: { sessionId: string; sessionName: string; projectPath: string }): Promise<string | null>;
+  releaseForSession(sessionId: string, unmergedWork: UnmergedWorkChoice): Promise<SessionWorktreeRelease>;
+  restoreForSession(sessionId: string): Promise<void>;
+};
+
+/**
  * Complete application-service surface used by the Worktrees HTTP router.
  *
  * Routes parse transport values and call these functions; they do not import
