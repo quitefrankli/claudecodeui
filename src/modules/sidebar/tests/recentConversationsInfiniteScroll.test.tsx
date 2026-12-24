@@ -217,3 +217,19 @@ test('without IntersectionObserver the list keeps the load button', () => {
   fireEvent.click(screen.getByText('Load older conversations'));
   assert.equal(onLoadMore.mock.calls.length, 1);
 });
+
+test('the list ends where old conversations begin, until they are asked for', () => {
+  const onLoadMore = vi.fn();
+  const items = conversations(3);
+  items[2] = { ...items[2], lastActivity: '2026-07-01T00:00:00.000Z' };
+  renderList({ items }, onLoadMore);
+
+  assert.equal(screen.queryByText('title 2'), null);
+  scrollSentinelIntoView();
+  assert.equal(onLoadMore.mock.calls.length, 0);
+
+  fireEvent.click(screen.getByText('Show older conversations'));
+  assert.ok(screen.getByText('title 2'));
+  scrollSentinelIntoView();
+  assert.equal(onLoadMore.mock.calls.length, 1);
+});

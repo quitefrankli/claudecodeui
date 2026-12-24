@@ -1,10 +1,11 @@
 import { Loader2, MessageSquare } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { TFunction } from 'i18next';
 
+import { useOldSessionDays } from '@/shared/hooks/useOldSessionDays';
 import { Button, LLMProviderLogo, Tooltip } from '@/shared/ui';
-import { cn } from '@/shared/utils';
+import { cn, isOldSession } from '@/shared/utils';
 import type { ProjectSession, RecentConversationListItem, SessionRowActions } from '@/shared/types';
 import { formatCompactAge } from '@/modules/sidebar/utils/sidebarProjectFormatting';
 import SessionOptions from '@/modules/sidebar/SessionOptions';
@@ -80,9 +81,18 @@ export default function SidebarRecentConversations({
   // added nothing (e.g. all duplicates) leaves it unchanged, which stops the
   // automatic loading instead of requesting the same page in a loop.
   const autoLoadedAtLengthRef = useRef<number | null>(null);
+  // Whether the user asked for old conversations; until then the list ends where they begin.
+  const [isShowingOlder, setIsShowingOlder] = useState(false);
+  const oldSessionDays = useOldSessionDays();
+  const isPinnedList = listKind === 'pinned';
+  const isHidden = ({ sessionId, lastActivity }: RecentConversationListItem) => !isPinnedList && !isShowingOlder
+    && isOldSession(lastActivity, currentTime.getTime(), oldSessionDays) && sessionId !== selectedSession?.id
+    && !sessionActions.activeSessions.has(sessionId) && !sessionActions.attentionSessionIds.has(sessionId)
+    && !sessionActions.backgroundSessionIds.has(sessionId);
+  const isHidingOlder = conversations.some(isHidden);
   // A full reload replaces the list, so a page requested during it would be
   // dropped; the observer comes back once the reload finishes.
-  const canAutoLoadMore = hasMore && !isLoading && !isLoadingMore && !hasError;
+  const canAutoLoadMore = hasMore && !isHidingOlder && !isLoading && !isLoadingMore && !hasError;
   const conversationCount = conversations.length;
 
   useEffect(() => {
@@ -122,10 +132,8 @@ export default function SidebarRecentConversations({
   }, [canAutoLoadMore, conversationCount]);
 
   const pins = useSessionPins();
-  const isPinnedList = listKind === 'pinned';
-  const visibleConversations = isPinnedList || !pins || !excludePinned
-    ? conversations
-    : conversations.filter((conversation) => !pins.pinnedIds.has(conversation.sessionId));
+  const visibleConversations = conversations.filter((conversation) => !isHidden(conversation)
+    && (isPinnedList || !excludePinned || !pins?.pinnedIds.has(conversation.sessionId)));
   if (isLoading && conversations.length === 0) {
     return <RecentConversationSkeleton />;
   }
@@ -144,7 +152,7 @@ export default function SidebarRecentConversations({
     );
   }
 
-  if (!isPinnedList && excludePinned && pins && pins.sessions.length > 0 && visibleConversations.length === 0 && !hasMore) {
+  if (!isPinnedList && excludePinned && pins && pins.sessions.length > 0 && visibleConversations.length === 0 && !hasMore && !isHidingOlder) {
     return null;
   }
 
@@ -311,7 +319,18 @@ export default function SidebarRecentConversations({
         })}
       </div>
 
-      {hasMore && (
+      {isHidingOlder && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-1 h-8 w-full text-xs text-muted-foreground"
+          onClick={() => setIsShowingOlder(true)}
+        >
+          {t('recent.showOlder', 'Show older conversations')}
+        </Button>
+      )}
+
+      {hasMore && !isHidingOlder && (
         // Kept as a button: a fallback where scrolling cannot trigger the load
         // (no IntersectionObserver, a failed page) and for keyboard users.
         <div ref={loadMoreSentinelRef} data-testid="recent-conversations-load-more">

@@ -1744,6 +1744,8 @@ export type SidebarProjectListProps = SessionRowActions & {
   onLoadMoreSessions: (projectId: string) => void;
   /** Saves a dragged session order; null returns the project to most recent first. */
   onReorderSessions?: (projectId: string, sessionIds: string[] | null) => void;
+  /** Moves a dragged project to another one's place. */
+  onReorderProjects?: (projectId: string, targetId: string) => void;
   loadingMoreProjects: Set<string>;
   isProjectStarred: (projectId: string) => boolean;
   onToggleProject: (projectId: string) => void;
@@ -1778,8 +1780,8 @@ export type SidebarProjectListProps = SessionRowActions & {
  */
 export type ThemeMode = 'light' | 'dark' | 'system';
 
-/** The ordering applied to the project list, either alphabetically by name or by most recent activity, persisted alongside the user's appearance settings. */
-export type ProjectSortOrder = 'name' | 'date';
+/** The ordering applied to the project list, alphabetically by name, by most recent activity, or as the user dragged them, persisted alongside the user's appearance settings. */
+export type ProjectSortOrder = 'name' | 'date' | 'manual';
 
 /** Which list the sidebar is currently showing: projects, conversation search results, running sessions or archived items. */
 export type SidebarSearchMode = 'projects' | 'conversations' | 'running' | 'archived';

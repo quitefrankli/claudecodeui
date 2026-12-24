@@ -7,7 +7,9 @@ import { SessionMapGraph } from '@/modules/session-map/SessionMapGraph';
 import { SessionMapToolbar } from '@/modules/session-map/SessionMapToolbar';
 import { assignProjectColors, filterSessions, getProjectKey, getSessionStatus, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
 import { useBusySessionIdSet } from '@/shared/context/SessionProtectionContext';
+import { useOldSessionDays } from '@/shared/hooks/useOldSessionDays';
 import type { SessionMapPulls, SessionMapSession, SessionMapStatus } from '@/shared/types';
+import { isOldSession } from '@/shared/utils';
 
 type SessionMapProps = {
   selectedSessionId: string | null;
@@ -40,7 +42,7 @@ export function SessionMap({ selectedSessionId, attentionSessionIds, onOpenSessi
   const [query, setQuery] = useState('');
   // The one project shown, or empty for all.
   const [projectKey, setProjectKey] = useState('');
-  // The oldest activity shown, or null for any age.
+  // The oldest activity shown, or null for all the map has; it leaves old sessions out.
   const [maxAgeDays, setMaxAgeDays] = useState<number | null>(null);
   // The states shown, toggled with the legend buttons.
   const [statuses, setStatuses] = useState<ReadonlySet<SessionMapStatus>>(new Set(['waiting', 'unseen', 'running', 'idle']));
@@ -54,7 +56,15 @@ export function SessionMap({ selectedSessionId, attentionSessionIds, onOpenSessi
     [attentionSessionIds, busySessionIds],
   );
 
-  const liveSubagents = useLiveSubagents((data?.nodes ?? [])
+  const oldSessionDays = useOldSessionDays();
+  // Old sessions are left to the sidebar, unless something is going on in them.
+  const recentNodes = useMemo(
+    () => (data?.nodes ?? []).filter((session) =>
+      getStatus(session) !== 'idle' || !isOldSession(session.lastActivity ?? session.createdAt, Date.now(), oldSessionDays)),
+    [data, getStatus, oldSessionDays],
+  );
+
+  const liveSubagents = useLiveSubagents(recentNodes
     .filter(({ id, provider }) => provider === 'claude' && (busySessionIds.has(id) || expandedSessionIds.has(id)))
     .map(({ id }) => id));
   const subagents = useMemo(
@@ -63,20 +73,20 @@ export function SessionMap({ selectedSessionId, attentionSessionIds, onOpenSessi
   );
 
   const sessions = useMemo(
-    () => filterSessions(data?.nodes ?? [], { projectKey, statuses, maxAgeDays }, getStatus, Date.now()),
-    [data, projectKey, statuses, maxAgeDays, getStatus],
+    () => filterSessions(recentNodes, { projectKey, statuses, maxAgeDays }, getStatus, Date.now()),
+    [recentNodes, projectKey, statuses, maxAgeDays, getStatus],
   );
-  const projects = useMemo(() => [...new Map((data?.nodes ?? []).map((session) => [getProjectKey(session), session.projectName]))]
+  const projects = useMemo(() => [...new Map(recentNodes.map((session) => [getProjectKey(session), session.projectName]))]
     .map(([key, name]) => ({ key, name }))
-    .sort((a, b) => a.name.localeCompare(b.name)), [data]);
+    .sort((a, b) => a.name.localeCompare(b.name)), [recentNodes]);
   const projectColors = useMemo(() => assignProjectColors(data?.nodes ?? []), [data]);
   const statusCounts = useMemo(() => {
     const counts: Record<SessionMapStatus, number> = { waiting: 0, unseen: 0, running: 0, idle: 0 };
-    for (const session of data?.nodes ?? []) {
+    for (const session of recentNodes) {
       counts[getStatus(session)] += 1;
     }
     return counts;
-  }, [data, getStatus]);
+  }, [recentNodes, getStatus]);
 
   const changePulls = (next: SessionMapPulls) => {
     setPulls(next);
@@ -113,6 +123,8 @@ export function SessionMap({ selectedSessionId, attentionSessionIds, onOpenSessi
     message = hasFailed ? t('sessionMap.loadFailed') : t('sessionMap.loading');
   } else if (data.nodes.length === 0) {
     message = t('sessionMap.noSessions');
+  } else if (recentNodes.length === 0) {
+    message = t('sessionMap.onlyOld', { count: oldSessionDays });
   } else if (sessions.length === 0) {
     message = t('sessionMap.empty');
   }

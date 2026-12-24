@@ -247,9 +247,10 @@
     },
     "projectSorting": {
       "label": "Project Sorting",
-      "description": "How projects are ordered in the sidebar",
+      "description": "How projects are ordered in the sidebar. Drag a project there to set your own order.",
       "alphabetical": "Alphabetical",
-      "recentActivity": "Recent Activity"
+      "recentActivity": "Recent Activity",
+      "manual": "Custom"
     },
     "codeEditor": {
       "title": "Code Editor",

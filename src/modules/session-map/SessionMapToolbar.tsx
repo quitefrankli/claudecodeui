@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { STATUS_MARKS } from '@/modules/session-map/utils/sessionMapColors';
+import { useOldSessionDays } from '@/shared/hooks/useOldSessionDays';
 import { Input } from '@/shared/ui';
 import type { SessionMapPulls, SessionMapStatus } from '@/shared/types';
 import { cn } from '@/shared/utils';
@@ -28,7 +29,6 @@ type SessionMapToolbarProps = {
 const STATUSES: SessionMapStatus[] = ['waiting', 'unseen', 'running', 'idle'];
 const PULL_KINDS: Array<keyof SessionMapPulls> = ['project', 'topic', 'files', 'time'];
 const AGES = [
-  { days: null, labelKey: 'sessionMap.anyTime' },
   { days: 1, labelKey: 'sessionMap.lastDay' },
   { days: 7, labelKey: 'sessionMap.lastWeek' },
   { days: 30, labelKey: 'sessionMap.lastMonth' },
@@ -60,6 +60,7 @@ export function SessionMapToolbar({
   onResetPulls,
 }: SessionMapToolbarProps) {
   const { t } = useTranslation();
+  const oldSessionDays = useOldSessionDays();
   // Whether the slider panel is open; it covers part of the map, so it starts closed.
   const [isTuning, setIsTuning] = useState(false);
 
@@ -92,9 +93,12 @@ export function SessionMapToolbar({
         value={maxAgeDays ?? ''}
         onChange={(event) => onMaxAgeChange(event.target.value ? Number(event.target.value) : null)}
         aria-label={t('sessionMap.date')}
+        title={oldSessionDays > 0 ? t('sessionMap.olderHint') : undefined}
         className={SELECT_CLASS}
       >
-        {AGES.map(({ days, labelKey }) => <option key={labelKey} value={days ?? ''}>{t(labelKey)}</option>)}
+        <option value="">{oldSessionDays > 0 ? t('sessionMap.lastDays', { count: oldSessionDays }) : t('sessionMap.anyTime')}</option>
+        {AGES.filter(({ days }) => oldSessionDays === 0 || days < oldSessionDays)
+          .map(({ days, labelKey }) => <option key={days} value={days}>{t(labelKey)}</option>)}
       </select>
 
       <div className="flex flex-wrap gap-1">

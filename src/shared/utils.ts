@@ -303,3 +303,17 @@ export function getLocalizedPluginText(
     description: t('description', { defaultValue: description, fallbackLng: false }),
   };
 }
+
+//----------------- SESSION AGE ------------
+
+/**
+ * Whether a session has been quiet for more than `oldSessionDays` days (see
+ * `useOldSessionDays`; 0 means none is ever old). Used by the sidebar and the
+ * session map to leave it out. A session without a known time is not old: it
+ * was only just created.
+ */
+export function isOldSession(lastActivity: string | null | undefined, now: number, oldSessionDays: number): boolean {
+  return oldSessionDays > 0 && Boolean(lastActivity) && now - Date.parse(lastActivity!) > oldSessionDays * 86_400_000;
+}
+
+// ---------------------------

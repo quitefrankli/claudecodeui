@@ -457,6 +457,11 @@
     "project": "Project",
     "date": "Last active",
     "anyTime": "Any time",
+    "lastDays_one": "Last {{count}} day",
+    "lastDays_other": "Last {{count}} days",
+    "olderHint": "Older sessions are in the sidebar",
+    "onlyOld_one": "No sessions in the last day. Older ones are in the sidebar.",
+    "onlyOld_other": "No sessions in the last {{count}} days. Older ones are in the sidebar.",
     "lastDay": "Last 24 hours",
     "lastWeek": "Last 7 days",
     "lastMonth": "Last 30 days",
@@ -480,7 +485,9 @@
       "day": "24 hours",
       "week": "7 days",
       "month": "30 days",
-      "older": "Older"
+      "older": "Older",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
     },
     "rearrange": "Rearrange",
     "fit": "Fit to screen",

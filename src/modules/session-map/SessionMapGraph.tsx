@@ -16,6 +16,7 @@ import {
   writePositions,
 } from '@/modules/session-map/utils/sessionMapLayout';
 import { useTheme } from '@/shared/context/ThemeContext';
+import { useOldSessionDays } from '@/shared/hooks/useOldSessionDays';
 import type {
   BackgroundTaskStatus,
   SessionMapGraphNode,
@@ -144,6 +145,10 @@ export function SessionMapGraph({
   onToggleSubagents,
 }: SessionMapGraphProps) {
   const { t } = useTranslation();
+  const oldSessionDays = useOldSessionDays();
+  // The legend ends where sessions become old and leave the map.
+  const ageSteps = AGE_STEPS.filter((_, index) =>
+    oldSessionDays === 0 || index === 0 || AGE_STEPS[index - 1].maxAgeMs < oldSessionDays * 86_400_000);
   const { isDarkMode } = useTheme();
   const palette = isDarkMode ? PALETTES.dark : PALETTES.light;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -647,14 +652,16 @@ export function SessionMapGraph({
 
       <div className="pointer-events-none absolute left-3 top-3 hidden items-center gap-3 rounded-md bg-background/80 px-2 py-1 text-[11px] text-muted-foreground sm:flex">
         {t('sessionMap.age.title')}
-        {AGE_STEPS.map(({ key, fade }) => (
+        {ageSteps.map(({ key, fade }, index) => (
           <span key={key} className="flex items-center gap-1">
             <span
               aria-hidden="true"
               className="h-3 w-3 rounded-full"
               style={{ backgroundColor: mixColors(AGE_LEGEND_COLOR, palette.faded, fade) }}
             />
-            {t(`sessionMap.age.${key}`)}
+            {oldSessionDays > 0 && index === ageSteps.length - 1
+              ? t('sessionMap.age.days', { count: oldSessionDays })
+              : t(`sessionMap.age.${key}`)}
           </span>
         ))}
       </div>

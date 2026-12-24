@@ -4,8 +4,9 @@ import { DndContext, DragOverlay } from '@dnd-kit/core';
 import { ArrowDownWideNarrow, CheckSquare, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import type { TFunction } from 'i18next';
 
+import { useOldSessionDays } from '@/shared/hooks/useOldSessionDays';
 import { Button } from '@/shared/ui';
-import { cn } from '@/shared/utils';
+import { cn, isOldSession } from '@/shared/utils';
 import type { LLMProvider, Project, ProjectSession, SessionWithProvider, SidebarSessionSelection } from '@/shared/types';
 import DraggableSessionRow from '@/modules/sidebar/DraggableSessionRow';
 import SidebarSessionItem from '@/modules/sidebar/SidebarSessionItem';
@@ -77,7 +78,7 @@ export default function SidebarProjectSessions({
   project,
   isExpanded,
   includeOffPagePins = true,
-  sessions,
+  sessions: loadedSessions,
   selectedSession,
   initialSessionsLoaded,
   hasMoreSessions,
@@ -109,7 +110,34 @@ export default function SidebarProjectSessions({
 }: SidebarProjectSessionsProps) {
   const isCompact = useCompactSidebar();
   const pins = useSessionPins();
+  const oldSessionDays = useOldSessionDays();
   const isManualOrder = Boolean(project.sessionMeta?.isManualOrder);
+  // Whether the user asked for this project's old sessions; they stay hidden until then.
+  const [isShowingOlder, setIsShowingOlder] = useState(false);
+  // Everything below works on `sessions`, so what is hidden is never selected, deleted or dragged either.
+  const sessions = useMemo(() => {
+    if (isShowingOlder) {
+      return loadedSessions;
+    }
+    const byId = new Map(loadedSessions.map((session) => [session.id, session]));
+    const kept = new Set<string>();
+    for (const session of loadedSessions) {
+      const isInUse = session.id === selectedSession?.id || session.id === sessionRenameId
+        || activeSessions.has(session.id) || attentionSessionIds.has(session.id)
+        || backgroundSessionIds.has(session.id) || pins?.pinnedIds.has(session.id);
+      if (!isInUse && isOldSession(session.lastActivity ?? session.updated_at ?? session.createdAt, currentTime.getTime(), oldSessionDays)) {
+        continue;
+      }
+      // A fork keeps the sessions it hangs from.
+      let id: string | null | undefined = session.id;
+      while (id && byId.has(id) && !kept.has(id)) {
+        kept.add(id);
+        id = byId.get(id)!.forkedFromSessionId;
+      }
+    }
+    return kept.size === loadedSessions.length ? loadedSessions : loadedSessions.filter(({ id }) => kept.has(id));
+  }, [loadedSessions, isShowingOlder, selectedSession?.id, sessionRenameId, activeSessions, attentionSessionIds,
+    backgroundSessionIds, pins?.pinnedIds, currentTime, oldSessionDays]);
   const treeRows = useMemo(() => {
     const projectPins = pins?.sessions.filter((pin) => pin.projectId === project.projectId) ?? [];
     const loadedIds = new Set(sessions.map((session) => session.id));
@@ -182,6 +210,11 @@ export default function SidebarProjectSessions({
     return null;
   }
 
+  const hiddenCount = loadedSessions.length - sessions.length;
+  // Most recent first, everything after an old session is old too, so the pages not loaded yet belong to the hidden ones.
+  const isRestOlder = hiddenCount > 0 && !isManualOrder;
+  const olderCount = hiddenCount
+    + (isRestOlder ? Math.max(0, (project.sessionMeta?.total ?? 0) - loadedSessions.length) : 0);
   const hasSessions = treeRows.length > 0;
   const isSelecting = selectedSessionIds !== null;
   // A session with a response in flight cannot be deleted — the same rule the
@@ -308,7 +341,7 @@ export default function SidebarProjectSessions({
           it on the server, so it keeps its "Load more" instead of "No sessions". */}
       {!initialSessionsLoaded ? (
         <SessionListSkeleton />
-      ) : !hasSessions && !hasMoreSessions ? (
+      ) : !hasSessions && !hasMoreSessions && olderCount === 0 ? (
         <div className="px-3 py-2 text-left">
           <p className="text-xs text-muted-foreground">{t('sessions.noSessions')}</p>
         </div>
@@ -421,7 +454,7 @@ export default function SidebarProjectSessions({
           )}
           </DndContext>
 
-          {hasMoreSessions && (
+          {hasMoreSessions && !isRestOlder && (
             <Button
               variant="ghost"
               size="sm"
@@ -430,6 +463,16 @@ export default function SidebarProjectSessions({
               disabled={isLoadingMoreSessions}
             >
               {isLoadingMoreSessions ? t('sessions.loadingSessions') : 'Load more sessions'}
+            </Button>
+          )}
+          {(olderCount > 0 || isShowingOlder) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 w-full justify-center text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setIsShowingOlder(!isShowingOlder)}
+            >
+              {isShowingOlder ? t('sessions.hideOlder') : t('sessions.showOlder', { count: olderCount })}
             </Button>
           )}
         </>

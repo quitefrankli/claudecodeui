@@ -258,3 +258,14 @@ export const PLUGIN_TRANSLATION_KEYS = {
   'glm-usage': 'glmUsagePlugin',
   'agent-monitor': 'agentMonitorPlugin',
 } as const;
+
+// ---------------------------
+
+//----------------- SESSION AGE ------------
+
+/**
+ * How many quiet days make a session old until the user sets another number;
+ * read the setting with `useOldSessionDays`. In real use, sessions were picked
+ * up again after a week at most, so two weeks leaves room.
+ */
+export const DEFAULT_OLD_SESSION_DAYS = 14;

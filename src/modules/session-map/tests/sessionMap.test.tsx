@@ -5,6 +5,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import '@/modules/i18n';
 import { SessionMap } from '@/modules/session-map';
 import { api } from '@/shared/api';
+import { resetUserPreferences, writeUserPreference } from '@/shared/userSettings';
 import type { SessionMapData, SessionMapGraphNode, SessionMapLink, SessionMapSession } from '@/shared/types';
 
 // jsdom has no canvas: this stands in for the graph library and records what it was given.
@@ -42,7 +43,7 @@ vi.mock('@/shared/context/SessionProtectionContext', () => ({ useBusySessionIdSe
 vi.mock('@/shared/context/ThemeContext', () => ({ useTheme: () => ({ isDarkMode: false }) }));
 
 const session = (id: string, fields: Partial<SessionMapSession> = {}): SessionMapSession => ({
-  id, title: `Title ${id}`, provider: 'codex', projectId: 'p1', projectName: 'App', createdAt: null, lastActivity: '2026-01-10T00:00:00Z',
+  id, title: `Title ${id}`, provider: 'codex', projectId: 'p1', projectName: 'App', createdAt: null, lastActivity: new Date().toISOString(),
   messageCount: 4, isAwaitingAnswer: false, subagents: [], ...fields,
 });
 const MAP: SessionMapData = {
@@ -182,4 +183,33 @@ test('a map that cannot be loaded says so', async () => {
   vi.spyOn(api, 'sessionMap').mockRejectedValue(new Error('down'));
   render(<SessionMap selectedSessionId={null} attentionSessionIds={ATTENTION} onOpenSession={vi.fn()} />);
   expect(await screen.findByText('The session map could not be loaded.')).toBeTruthy();
+});
+
+test('old sessions are not on the map, unless something is going on in them', async () => {
+  const old = { lastActivity: '2020-01-01T00:00:00Z' };
+  await renderMap({ ...MAP, nodes: [session('recent'), session('old', old), session('busy', old), session('asks', { ...old, isAwaitingAnswer: true })] });
+  expect(graphProps().graphData.nodes.map(({ id }) => id).sort()).toEqual(['asks', 'busy', 'recent']);
+});
+
+test('a map with only old sessions says where they are', async () => {
+  await renderMap({ ...MAP, nodes: [session('old', { lastActivity: '2020-01-01T00:00:00Z' })], links: [] });
+  expect(screen.getByText(/sessionMap.onlyOld|in the sidebar/, { selector: '[role=status]' })).toBeTruthy();
+});
+
+test('the age setting decides which sessions are old, and the date filter follows it', async () => {
+  const daysAgo = (days: number) => ({ lastActivity: new Date(Date.now() - days * 86_400_000).toISOString() });
+  const ids = () => graphProps().graphData.nodes.map(({ id }) => id).sort();
+  const ages = () => [...screen.getByLabelText<HTMLSelectElement>('Last active').options].map(({ text }) => text);
+  await renderMap({ ...MAP, nodes: [session('a', daysAgo(3)), session('b', daysAgo(10)), session('c', daysAgo(100))], links: [] });
+  expect(ids()).toEqual(['a', 'b']);
+  expect(ages()).toEqual(['Last 14 days', 'Last 24 hours', 'Last 7 days']);
+
+  act(() => writeUserPreference('oldSessionDays', 5));
+  expect(ids()).toEqual(['a']);
+  expect(ages()).toEqual(['Last 5 days', 'Last 24 hours']);
+
+  act(() => writeUserPreference('oldSessionDays', 0));
+  expect(ids()).toEqual(['a', 'b', 'c']);
+  expect(ages()).toEqual(['Any time', 'Last 24 hours', 'Last 7 days', 'Last 30 days']);
+  resetUserPreferences();
 });

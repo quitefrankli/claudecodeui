@@ -201,3 +201,42 @@ test('Conversations stays flat and newest first even when sessions have fork met
   assert.equal(container.querySelector('[data-testid="project-session-tree"]'), null);
   assert.equal(container.querySelector('[aria-expanded]'), null);
 });
+
+test('old sessions stay hidden, and out of a bulk selection, until asked for', () => {
+  compact.value = false;
+  const at = (id: string, lastActivity: string, extra: Partial<SessionWithProvider> = {}): SessionWithProvider =>
+    ({ id, summary: id, __provider: 'claude', lastActivity, ...extra });
+  const recent = '2026-10-10T00:00:00Z';
+  const old = '2026-08-01T00:00:00Z';
+  const onSetSessionSelection = vi.fn();
+  const initial = props({
+    sessions: [at('new', recent), at('fork', recent, { forkedFromSessionId: 'origin' }), at('origin', old), at('running', old), at('old', old)],
+    activeSessions: new Set(['running']), hasMoreSessions: true, onSetSessionSelection,
+    project: { projectId: 'project', displayName: 'Project', fullPath: '/p', sessionMeta: { total: 9, hasMore: true } },
+    t: ((key: string, options?: { count?: number }) => (options?.count === undefined ? key : `${key}:${options.count}`)) as TFunction,
+  });
+  const { container, rerender } = render(<SidebarProjectSessions {...initial} />);
+  assert.deepEqual(rowIds(container).sort(), ['fork', 'new', 'origin', 'running']);
+  // Four more are on the server, and all of them are older still.
+  const show = screen.getByText('sessions.showOlder:5');
+  assert.equal(screen.queryByText('Load more sessions'), null);
+
+  rerender(<SidebarProjectSessions {...initial} selectedSessionIds={new Set()} />);
+  fireEvent.click(screen.getByText('sessions.selectAllLoaded'));
+  assert.ok(!onSetSessionSelection.mock.calls[0][0].sessionIds.has('old'));
+  rerender(<SidebarProjectSessions {...initial} />);
+
+  fireEvent.click(show);
+  assert.ok(rowIds(container).includes('old'));
+  assert.ok(screen.getByText('Load more sessions'));
+  fireEvent.click(screen.getByText('sessions.hideOlder'));
+  assert.ok(!rowIds(container).includes('old'));
+});
+
+test('a project with only old sessions offers them instead of saying it has none', () => {
+  compact.value = false;
+  const { container } = render(<SidebarProjectSessions {...props({ sessions: [{ ...root, lastActivity: '2026-01-01T00:00:00Z' }] })} />);
+  assert.equal(screen.queryByText('sessions.noSessions'), null);
+  fireEvent.click(screen.getByText('sessions.showOlder'));
+  assert.deepEqual(rowIds(container), ['root']);
+});

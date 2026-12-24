@@ -166,6 +166,7 @@ function SidebarProjectItem({
         {isCompact && (
         <div className="bg-background">
           <div
+            data-project-header
             className={cn(
               'p-3 mx-3 my-1 rounded-lg bg-card border border-border/50 active:scale-[0.98] transition-all duration-150',
               isSelected && 'bg-primary/5 border-primary/20',
@@ -309,6 +310,7 @@ function SidebarProjectItem({
         {!isCompact && (
         <Button
           variant="ghost"
+          data-project-header
           className={cn(
             'sticky top-0 z-10 flex w-full justify-between p-2 h-auto font-normal hover:bg-accent/50',
             isSelected

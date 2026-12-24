@@ -120,8 +120,10 @@ const getProjectLastActivity = (project: Project): Date => {
 export const sortProjects = (
   projects: Project[],
   projectSortOrder: ProjectSortOrder,
+  projectOrder: readonly string[] = [],
 ): Project[] => {
   const byName = [...projects];
+  const positions = new Map(projectOrder.map((projectId, index) => [projectId, index]));
 
   byName.sort((projectA, projectB) => {
     // Star order now comes from backend `projects.isStarred`.
@@ -140,10 +142,29 @@ export const sortProjects = (
       return getProjectLastActivity(projectB).getTime() - getProjectLastActivity(projectA).getTime();
     }
 
+    if (projectSortOrder === 'manual') {
+      // Projects added since the last drag have no position yet and come first.
+      const difference = (positions.get(projectA.projectId) ?? -1) - (positions.get(projectB.projectId) ?? -1);
+      if (difference !== 0) {
+        return difference;
+      }
+    }
+
     return (projectA.displayName || projectA.projectId).localeCompare(projectB.displayName || projectB.projectId);
   });
 
   return byName;
+};
+
+/** Moves a project to another one's place in the sorted list. Returns every project's id in the new order. */
+export const moveProject = (sortedProjects: Project[], projectId: string, targetId: string): string[] => {
+  const ids = sortedProjects.map((project) => project.projectId);
+  const from = ids.indexOf(projectId);
+  const to = ids.indexOf(targetId);
+  if (from >= 0 && to >= 0) {
+    ids.splice(to, 0, ...ids.splice(from, 1));
+  }
+  return ids;
 };
 
 export const filterProjects = (projects: Project[], searchFilter: string): Project[] => {

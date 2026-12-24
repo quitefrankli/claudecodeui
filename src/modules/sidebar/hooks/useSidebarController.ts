@@ -2,17 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 
 import { api } from '@/shared/api';
-import { subscribeToUserPreferences } from '@/shared/userSettings';
+import { subscribeToUserPreferences, writeUserPreferences } from '@/shared/userSettings';
 import { usePaletteOps } from '@/modules/command-palette';
 import type { ArchivedProjectListItem, ArchivedSessionListItem, ConversationProjectResult, ConversationSearchResults, LLMProvider, Project, ProjectSession, ProjectSortOrder, RecentConversationListItem, SearchProgress, ActiveSidebarRename, PendingSidebarDeletion, SessionTitleSearchResult, SessionWithProvider, SidebarSearchMode, SidebarSessionSelection } from '@/shared/types';
 import {
   filterProjects,
   getAllSessions,
+  moveProject,
   sortProjects,
 } from '@/modules/sidebar/utils/sidebarProjectFormatting';
 import {
   clearLegacyStarredProjectIds,
   readLegacyStarredProjectIds,
+  readProjectOrder,
   readProjectSortOrder,
 } from '@/modules/sidebar/utils/sidebarStoredPreferences';
 
@@ -143,6 +145,8 @@ export function useSidebarController({
   const [initialSessionsLoaded, setInitialSessionsLoaded] = useState<Set<string>>(new Set());
   const [currentTime, setCurrentTime] = useState(new Date());
   const [projectSortOrder, setProjectSortOrder] = useState<ProjectSortOrder>('name');
+  // The order set by dragging projects; it only applies while the sort order is `manual`.
+  const [projectOrder, setProjectOrder] = useState<string[]>(readProjectOrder);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [searchFilter, setSearchFilter] = useState('');
   const [deletingProjects, setDeletingProjects] = useState<Set<string>>(new Set());
@@ -245,6 +249,7 @@ export function useSidebarController({
   useEffect(() => {
     const loadSortOrder = () => {
       setProjectSortOrder(readProjectSortOrder());
+      setProjectOrder(readProjectOrder());
     };
 
     loadSortOrder();
@@ -778,9 +783,17 @@ export function useSidebarController({
   }, [optimisticStarByProjectId, projects]);
 
   const sortedProjects = useMemo(
-    () => sortProjects(projectsWithResolvedStarState, projectSortOrder),
-    [projectSortOrder, projectsWithResolvedStarState],
+    () => sortProjects(projectsWithResolvedStarState, projectSortOrder, projectOrder),
+    [projectOrder, projectSortOrder, projectsWithResolvedStarState],
   );
+
+  // The whole displayed order is stored, so the first drag changes nothing but the dragged project.
+  const reorderProjects = useCallback((projectId: string, targetId: string) => {
+    writeUserPreferences({
+      projectSortOrder: 'manual',
+      projectOrder: moveProject(sortedProjects, projectId, targetId),
+    });
+  }, [sortedProjects]);
 
   const runningProjects = useMemo(() => {
     if (activeSessionIds.size === 0) {
@@ -1340,6 +1353,7 @@ export function useSidebarController({
     handleSessionClick,
     forkSession,
     toggleStarProject,
+    reorderProjects,
     isProjectStarred,
     getProjectSessions,
     loadMoreSessionsForProject,

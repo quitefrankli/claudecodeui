@@ -1,7 +1,11 @@
+import { DndContext, DragOverlay } from '@dnd-kit/core';
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 import type { SidebarProjectListProps } from '@/shared/types';
 import { getPageTitle } from '@/shared/utils';
+import DraggableProjectRow from '@/modules/sidebar/DraggableProjectRow';
+import { useProjectDrag } from '@/modules/sidebar/hooks/useProjectDrag';
 import SidebarProjectItem from '@/modules/sidebar/SidebarProjectItem';
 import SidebarProjectsState from '@/modules/sidebar/SidebarProjectsState';
 
@@ -26,6 +30,7 @@ export default function SidebarProjectList({
   getProjectSessions,
   onLoadMoreSessions,
   onReorderSessions,
+  onReorderProjects,
   loadingMoreProjects,
   activeSessions,
   backgroundSessionIds,
@@ -69,9 +74,14 @@ export default function SidebarProjectList({
     document.title = pageTitle;
   }, [pageTitle]);
 
+  // Running lists only some of the projects, so a place in it says little about the whole order.
+  const isDragEnabled = includeOffPagePins && Boolean(onReorderProjects) && activeRename === null;
+  const drag = useProjectDrag(filteredProjects, (projectId, targetId) => onReorderProjects?.(projectId, targetId));
+
   const showProjects = !isLoading && projects.length > 0 && filteredProjects.length > 0;
 
   return (
+    <DndContext {...drag.contextProps}>
       <div className="pb-safe-area-inset-bottom md:space-y-1">
         {!showProjects
           ? state
@@ -96,8 +106,14 @@ export default function SidebarProjectList({
               // React key + per-project state lookups all use the DB `projectId`
               // so they remain stable across renames and session changes.
               return (
-              <SidebarProjectItem
+              <DraggableProjectRow
                 key={project.projectId}
+                projectId={project.projectId}
+                isDragEnabled={isDragEnabled}
+                isDragging={drag.activeProject?.projectId === project.projectId}
+                dropEdge={drag.dropLine?.projectId === project.projectId ? drag.dropLine.edge : null}
+              >
+              <SidebarProjectItem
                 project={project}
                 selectedProject={selectedProject}
                 selectedSession={selectedSession}
@@ -143,8 +159,20 @@ export default function SidebarProjectList({
                 onDeleteSelectedSessions={onDeleteSelectedSessions}
                 t={t}
               />
+              </DraggableProjectRow>
             );
           })}
-    </div>
+      </div>
+      {createPortal(
+        <DragOverlay dropAnimation={null}>
+          {drag.activeProject && (
+            <div className="truncate rounded-md border border-primary/40 bg-card p-2 text-sm text-foreground opacity-90 shadow-lg">
+              {drag.activeProject.displayName}
+            </div>
+          )}
+        </DragOverlay>,
+        document.body,
+      )}
+    </DndContext>
   );
 }

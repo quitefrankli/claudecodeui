@@ -1,9 +1,18 @@
 import type { ProjectSortOrder } from '@/shared/types';
 import { readUserPreference } from '@/shared/userSettings';
 
-export const readProjectSortOrder = (): ProjectSortOrder => (
-  readUserPreference<ProjectSortOrder>('projectSortOrder', 'name') === 'date' ? 'date' : 'name'
-);
+export const readProjectSortOrder = (): ProjectSortOrder => {
+  const order = readUserPreference<ProjectSortOrder>('projectSortOrder', 'name');
+  return order === 'date' || order === 'manual' ? order : 'name';
+};
+
+const NO_PROJECT_ORDER: string[] = [];
+
+/** The project ids in the order set by dragging; empty until the first drag. */
+export const readProjectOrder = (): string[] => {
+  const order = readUserPreference<unknown>('projectOrder', NO_PROJECT_ORDER);
+  return Array.isArray(order) ? order : NO_PROJECT_ORDER;
+};
 
 const LEGACY_STARRED_PROJECTS_STORAGE_KEY = 'starredProjects';
 

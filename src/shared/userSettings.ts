@@ -20,7 +20,11 @@ export type UserPreferences = {
   theme: 'light' | 'dark';
   userLanguage: string;
   tasksEnabled: boolean;
-  projectSortOrder: 'name' | 'date';
+  projectSortOrder: 'name' | 'date' | 'manual';
+  /** Project ids in the order set by dragging, used while `projectSortOrder` is `manual`. */
+  projectOrder: string[];
+  /** Quiet days after which a session is hidden; 0 never hides any. */
+  oldSessionDays: number;
   claudePermissions: unknown;
   cursorPermissions: unknown;
   codexPermissions: unknown;
@@ -69,8 +73,10 @@ const LEGACY_STORAGE_KEYS: Record<UserPreferenceKey, string> = {
   codeEditorSettings: '',
   uiPreferences: 'uiPreferences',
   selectedProvider: 'selected-provider',
-  // Unused: this preference was never kept in localStorage.
+  // Unused: these preferences were never kept in localStorage.
   chatFontFamily: '',
+  projectOrder: '',
+  oldSessionDays: '',
 };
 
 const PREFERENCE_KEYS = Object.keys(LEGACY_STORAGE_KEYS) as UserPreferenceKey[];

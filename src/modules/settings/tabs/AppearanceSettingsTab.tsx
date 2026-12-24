@@ -9,6 +9,7 @@ import SettingsRow from '@/modules/settings/SettingsRow';
 import SettingsSection from '@/modules/settings/SettingsSection';
 import SettingsToggle from '@/modules/settings/SettingsToggle';
 import ChatFontSettingsRow from '@/modules/settings/tabs/ChatFontSettingsRow';
+import OldSessionsSettingsRow from '@/modules/settings/tabs/OldSessionsSettingsRow';
 
 type AppearanceSettingsTabProps = {
   projectSortOrder: ProjectSortOrder;
@@ -76,13 +77,14 @@ export default function AppearanceSettingsTab({
             >
               <option value="name">{t('appearanceSettings.projectSorting.alphabetical')}</option>
               <option value="date">{t('appearanceSettings.projectSorting.recentActivity')}</option>
+              <option value="manual">{t('appearanceSettings.projectSorting.manual')}</option>
             </select>
           </SettingsRow>
         </SettingsCard>
       </SettingsSection>
 
       <SettingsSection title={t('appearanceSettings.keepProjectsExpanded.section', { defaultValue: 'Sidebar' })}>
-        <SettingsCard>
+        <SettingsCard divided>
           <SettingsRow
             label={t('appearanceSettings.keepProjectsExpanded.label', { defaultValue: 'Keep projects expanded' })}
             description={t('appearanceSettings.keepProjectsExpanded.description', { defaultValue: 'Open several projects together and remember them after reloading.' })}
@@ -93,6 +95,7 @@ export default function AppearanceSettingsTab({
               ariaLabel={t('appearanceSettings.keepProjectsExpanded.label', { defaultValue: 'Keep projects expanded' })}
             />
           </SettingsRow>
+          <OldSessionsSettingsRow />
         </SettingsCard>
       </SettingsSection>
 
