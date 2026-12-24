@@ -11,6 +11,7 @@ import {
   SUPERSEDED_PROVIDER_SESSIONS_TABLE_SCHEMA_SQL,
   SCHEDULED_MESSAGES_TABLE_SCHEMA_SQL,
   SESSIONS_TABLE_SCHEMA_SQL,
+  SESSION_WORKTREES_TABLE_SCHEMA_SQL,
   SESSION_MAP_INDEX_TABLE_SCHEMA_SQL,
   SESSION_PINS_TABLE_SCHEMA_SQL,
   USER_PREFERENCES_TABLE_SCHEMA_SQL,
@@ -444,6 +445,16 @@ const addForkedFromSessionIdColumn = (db: Database): void => {
 };
 
 /**
+ * Adds the `worktree_path` column naming the git worktree a session runs in.
+ *
+ * Existing rows stay NULL: those sessions keep running in the project folder.
+ */
+const addSessionWorktreePathColumn = (db: Database): void => {
+  const columnNames = getTableInfo(db, 'sessions').map((column) => column.name);
+  addColumnToTableIfNotExists(db, 'sessions', columnNames, 'worktree_path', 'TEXT');
+};
+
+/**
  * Adds the `sort_position` column that holds a project's manual session order.
  *
  * Existing rows stay NULL, so a project keeps its most-recent-first order
@@ -588,6 +599,9 @@ export const runMigrations = (db: Database) => {
     addSessionNameIsProvisionalColumn(db);
     addForkedFromSessionIdColumn(db);
     addSessionSortPositionColumn(db);
+    addSessionWorktreePathColumn(db);
+    // After the projects table repairs, as its foreign key names their canonical key.
+    db.exec(SESSION_WORKTREES_TABLE_SCHEMA_SQL);
     // Create after legacy session-table repairs so the foreign key names the canonical app id.
     db.exec(SESSION_PINS_TABLE_SCHEMA_SQL);
     db.exec(SESSION_MAP_INDEX_TABLE_SCHEMA_SQL);

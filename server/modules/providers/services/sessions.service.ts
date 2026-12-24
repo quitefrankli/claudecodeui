@@ -23,7 +23,7 @@ import type {
   NormalizedMessage,
   WorkflowAgentActivity,
 } from '@/shared/index.js';
-import { AppError, createNormalizedMessage, sliceTailPage } from '@/shared/index.js';
+import { AppError, createNormalizedMessage, getSessionWorkingDirectory, sliceTailPage } from '@/shared/index.js';
 
 /**
  * One session the running-sessions poll reports as busy.
@@ -219,7 +219,7 @@ async function readClearedContextSegment(
  * since the last clear.
  */
 async function readCurrentContextHistory(
-  session: { session_id: string; provider: string; provider_session_id: string | null; project_path: string | null; jsonl_path: string | null },
+  session: { session_id: string; provider: string; provider_session_id: string | null; project_path: string | null; worktree_path: string | null; jsonl_path: string | null },
   requestedLimit: number | null,
   requestedOffset: number,
 ): Promise<FetchHistoryResult> {
@@ -240,7 +240,7 @@ async function readCurrentContextHistory(
   const provider = session.provider as LLMProvider;
   const providerSessions = providerRegistry.resolveProvider(provider).sessions;
   const providerSessionId = session.provider_session_id;
-  const projectPath = session.project_path ?? '';
+  const projectPath = getSessionWorkingDirectory(session) ?? '';
 
   // Claude and Codex history readers parse `jsonl_path` itself, so a page
   // can be sliced from the stat-validated full-transcript cache instead of
@@ -595,7 +595,7 @@ export const sessionsService = {
     const forked = await fork.forkSession({
       providerSessionId: source.provider_session_id,
       jsonlPath: source.jsonl_path,
-      projectPath: source.project_path ?? '',
+      projectPath: getSessionWorkingDirectory(source) ?? '',
       upToAnchorId: options.upToAnchorId,
       title: sessionName,
     });
@@ -605,6 +605,8 @@ export const sessionsService = {
       sessionId: forkSessionId,
       provider,
       projectPath: source.project_path ?? '',
+      // Shared, as Claude resumes a conversation only from the folder it ran in.
+      worktreePath: source.worktree_path,
       customName: sessionName,
       providerSessionId: forked.providerSessionId,
       jsonlPath: forked.jsonlPath,
@@ -798,7 +800,7 @@ export const sessionsService = {
     }
 
     const provider = session.provider as LLMProvider;
-    const projectPath = session.project_path ?? '';
+    const projectPath = getSessionWorkingDirectory(session) ?? '';
     const requestedLimit = options.limit ?? null;
     const requestedOffset = options.offset ?? 0;
 

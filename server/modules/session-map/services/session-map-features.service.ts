@@ -66,10 +66,22 @@ function readCommandPaths(command: string, projectPath: string): string[] {
     .filter((filePath): filePath is string => filePath !== null);
 }
 
-function collectFiles(messages: NormalizedMessage[], projectPath: string): Record<string, number> {
+/**
+ * Files in a session's worktree count as the project's own, so that sessions
+ * working on the same file are linked although each has its own copy.
+ */
+function collectFiles(
+  messages: NormalizedMessage[],
+  projectPath: string,
+  worktreePath: string | null,
+): Record<string, number> {
+  const workingDirectory = worktreePath ?? projectPath;
   const weights = new Map<string, number>();
-  const add = (filePath: string | null, weight: number) => {
-    if (filePath) {
+  const add = (touchedPath: string | null, weight: number) => {
+    if (touchedPath) {
+      const filePath = worktreePath && touchedPath.startsWith(worktreePath + path.sep)
+        ? path.join(projectPath, touchedPath.slice(worktreePath.length))
+        : touchedPath;
       weights.set(filePath, Math.max(weights.get(filePath) ?? 0, weight));
     }
   };
@@ -83,11 +95,11 @@ function collectFiles(messages: NormalizedMessage[], projectPath: string): Recor
     }
     for (const value of named) {
       if (typeof value === 'string') {
-        add(resolvePath(value, projectPath), weight);
+        add(resolvePath(value, workingDirectory), weight);
       }
     }
     if (typeof input.command === 'string') {
-      for (const filePath of readCommandPaths(input.command, projectPath)) {
+      for (const filePath of readCommandPaths(input.command, workingDirectory)) {
         add(filePath, COMMAND_WEIGHT);
       }
     }
@@ -168,12 +180,13 @@ function collectTopicChunks(messages: NormalizedMessage[], title: string): strin
 export function extractSessionFeatures(input: {
   title: string;
   projectPath: string;
+  worktreePath: string | null;
   messages: NormalizedMessage[];
 }): SessionFeatures {
   const topicChunks = collectTopicChunks(input.messages, input.title);
   return {
     messageCount: input.messages.filter((message) => message.kind === 'text').length,
-    files: collectFiles(input.messages, input.projectPath),
+    files: collectFiles(input.messages, input.projectPath, input.worktreePath),
     subagents: collectSubagents(input.messages),
     topicChunks,
     topicHash: topicChunks.length > 0

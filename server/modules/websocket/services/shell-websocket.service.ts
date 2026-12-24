@@ -203,6 +203,8 @@ function shouldAutoOpenUrlFromOutput(value: string): boolean {
 }
 
 type ShellWebSocketDependencies = {
+  /** The worktree a session runs in; null when it runs in its project folder. */
+  resolveSessionWorktree?: (sessionId: string) => string | null;
   resolveProviderSessionId: (
     sessionId: string,
     provider: string,
@@ -683,8 +685,11 @@ export function handleShellConnection(
       }
 
       if (data.type === 'init') {
-        const projectPath = readString(data.projectPath, process.cwd());
         const sessionId = readString(data.sessionId) || null;
+        // The client names the project. Resuming a session anywhere but in its
+        // worktree would not find the conversation, and would edit the wrong files.
+        const projectPath = (sessionId && dependencies.resolveSessionWorktree?.(sessionId))
+          || readString(data.projectPath, process.cwd());
         const hasSession = readBoolean(data.hasSession);
         const provider = readString(data.provider, 'claude');
         const initialCommand = readString(data.initialCommand);

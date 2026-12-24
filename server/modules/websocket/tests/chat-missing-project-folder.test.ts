@@ -391,3 +391,29 @@ test('a session whose project folder exists still runs in it', async () => {
     assert.equal(error, undefined);
   });
 });
+
+test('a session with a worktree runs there, even when the client names the project folder', async () => {
+  await withSession({ pickProjectPath: async (tempDirectory) => tempDirectory }, async ({ projectPath }) => {
+    const worktreePath = path.join(projectPath!, 'worktree');
+    await mkdir(worktreePath);
+    getConnection().prepare('UPDATE sessions SET worktree_path = ? WHERE session_id = ?').run(worktreePath, SESSION_ID);
+
+    const { runs } = await send({ cwd: projectPath, projectPath });
+
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0].options.cwd, worktreePath);
+    assert.equal(runs[0].options.projectPath, worktreePath);
+  });
+});
+
+test('a session whose worktree is gone does not fall back to the project folder', async () => {
+  await withSession({ pickProjectPath: async (tempDirectory) => tempDirectory }, async ({ projectPath }) => {
+    const worktreePath = path.join(projectPath!, 'removed-worktree');
+    getConnection().prepare('UPDATE sessions SET worktree_path = ? WHERE session_id = ?').run(worktreePath, SESSION_ID);
+
+    const { runs, error } = await send({ cwd: projectPath });
+
+    assert.equal(runs.length, 0);
+    assert.ok(String(error?.content).includes(`"${worktreePath}"`));
+  });
+});

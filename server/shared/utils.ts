@@ -411,6 +411,19 @@ function shouldUseWindowsPathNormalization(inputPath: string): boolean {
 }
 
 /**
+ * The folder a session's provider runs in: its git worktree when it has one,
+ * its project folder otherwise. Null when neither is on record.
+ *
+ * Use this wherever a session's folder is run in, resumed from, or used to find
+ * its transcript. `project_path` alone only says which project lists it.
+ */
+export function getSessionWorkingDirectory(
+  session: { project_path: string | null; worktree_path?: string | null },
+): string | null {
+  return session.worktree_path || session.project_path;
+}
+
+/**
  * Canonicalizes project/workspace paths for stable DB keys and comparisons.
  *
  * Normalization rules:

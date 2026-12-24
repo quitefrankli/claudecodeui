@@ -15,7 +15,7 @@ const tool = (toolName: string, toolInput: unknown, extra: Partial<NormalizedMes
 const said = (content: string, extra: Partial<NormalizedMessage> = {}) =>
   message({ kind: 'text', role: 'user', content, ...extra });
 const extract = (messages: NormalizedMessage[], title = 'A title') =>
-  extractSessionFeatures({ title, projectPath: PROJECT, messages });
+  extractSessionFeatures({ title, projectPath: PROJECT, worktreePath: null, messages });
 
 test('an edited file outweighs a read one, and the strongest use of a file counts', () => {
   const { files } = extract([
@@ -79,4 +79,22 @@ test('a long conversation is sampled from its first to its last words', () => {
   assert.equal(topicChunks.length, 8);
   assert.match(topicChunks[0], /^A title/);
   assert.match(topicChunks[7], /^39 /);
+});
+
+test('files in a worktree count as the files of the project it belongs to', () => {
+  const worktreePath = `${PROJECT}-worktrees/session-a`;
+  const { files } = extractSessionFeatures({
+    title: 'A',
+    projectPath: PROJECT,
+    worktreePath,
+    messages: [
+      { kind: 'tool_use', toolName: 'Edit', toolInput: { file_path: `${worktreePath}/src/a.ts` } },
+      { kind: 'tool_use', toolName: 'Edit', toolInput: { file_path: 'src/b.ts' } },
+      { kind: 'tool_use', toolName: 'Edit', toolInput: { file_path: `${worktreePath}-other/src/c.ts` } },
+    ] as never,
+  });
+
+  assert.deepEqual(Object.keys(files).sort(), [
+    `${worktreePath}-other/src/c.ts`, `${PROJECT}/src/a.ts`, `${PROJECT}/src/b.ts`,
+  ].sort());
 });

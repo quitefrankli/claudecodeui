@@ -35,6 +35,7 @@ type AgentSessionRow = {
   provider: string;
   provider_session_id: string | null;
   project_path: string | null;
+  worktree_path?: string | null;
 };
 
 type AgentRouterDependencies = {
@@ -1045,6 +1046,9 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
         throw new Error(`Session "${sessionRow.session_id}" belongs to project ${sessionRow.project_path}, not ${finalProjectPath}`);
       }
 
+      // The project is what the caller names; a session with its own worktree runs there.
+      const runDirectory: string = sessionRow?.worktree_path ?? finalProjectPath;
+
       // Register project path in DB (or reuse existing active registration)
       const registrationResult = projectsDb.createProjectPath(finalProjectPath, null);
       if (registrationResult.outcome === 'active_conflict') {
@@ -1118,8 +1122,8 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
         console.log('🤖 Starting Claude SDK session');
 
         await queryClaudeSDK(message.trim(), {
-          projectPath: finalProjectPath,
-          cwd: finalProjectPath,
+          projectPath: runDirectory,
+          cwd: runDirectory,
           sessionId: appSessionId,
           model: model || providerModels?.DEFAULT,
           effort,
@@ -1135,8 +1139,8 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
         console.log('🖱️ Starting Cursor CLI session');
 
         await spawnCursor(message.trim(), {
-          projectPath: finalProjectPath,
-          cwd: finalProjectPath,
+          projectPath: runDirectory,
+          cwd: runDirectory,
           sessionId: appSessionId,
           model: model || cursorDefaultModel,
           skipPermissions: permissionMode === 'bypassPermissions'
@@ -1145,8 +1149,8 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
         console.log('🤖 Starting Codex SDK session');
 
         await queryCodex(message.trim(), {
-          projectPath: finalProjectPath,
-          cwd: finalProjectPath,
+          projectPath: runDirectory,
+          cwd: runDirectory,
           sessionId: appSessionId,
           model: model || providerModels?.DEFAULT,
           effort,
@@ -1156,8 +1160,8 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
         console.log('Starting OpenCode CLI session');
 
         await spawnOpenCode(message.trim(), {
-          projectPath: finalProjectPath,
-          cwd: finalProjectPath,
+          projectPath: runDirectory,
+          cwd: runDirectory,
           sessionId: appSessionId,
           model: model || providerModels?.DEFAULT,
           effort,
@@ -1196,7 +1200,7 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
           if (!repoUrl) {
             console.log('🔍 Getting GitHub URL from git remote...');
             try {
-              repoUrl = await getGitRemoteUrl(finalProjectPath);
+              repoUrl = await getGitRemoteUrl(runDirectory);
               if (!repoUrl.includes('github.com')) {
                 throw new Error('Project does not have a GitHub remote configured');
               }
@@ -1228,7 +1232,7 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
             // Create and checkout the new branch locally
             console.log('🔄 Creating local branch...');
             const checkoutProcess = spawn('git', ['checkout', '-b', finalBranchName], {
-              cwd: finalProjectPath,
+              cwd: runDirectory,
               stdio: 'pipe'
             });
 
@@ -1244,7 +1248,7 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
                   if (stderr.includes('already exists')) {
                     console.log(`ℹ️ Branch '${finalBranchName}' already exists locally, checking out...`);
                     const checkoutExisting = spawn('git', ['checkout', finalBranchName], {
-                      cwd: finalProjectPath,
+                      cwd: runDirectory,
                       stdio: 'pipe'
                     });
                     checkoutExisting.on('close', (checkoutCode) => {
@@ -1265,7 +1269,7 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
             // Push the branch to remote
             console.log('🔄 Pushing branch to remote...');
             const pushProcess = spawn('git', ['push', '-u', 'origin', finalBranchName], {
-              cwd: finalProjectPath,
+              cwd: runDirectory,
               stdio: 'pipe'
             });
 
@@ -1299,7 +1303,7 @@ export function createAgentRouter(dependencies: AgentRouterDependencies): expres
           if (createPR) {
             // Get commit messages to generate PR description
             console.log('🔄 Generating PR title and description...');
-            const commitMessages = await getCommitMessages(finalProjectPath, 5);
+            const commitMessages = await getCommitMessages(runDirectory, 5);
 
             // Use the first commit message as the PR title, or fallback to the agent message
             const prTitle = commitMessages.length > 0 ? commitMessages[0] : message;

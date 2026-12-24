@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { closeConnection, initializeDatabase, sessionsDb } from '@/modules/database/index.js';
+import { closeConnection, getConnection, initializeDatabase, sessionsDb } from '@/modules/database/index.js';
 import { providerRegistry } from '@/modules/providers/provider.registry.js';
 import { sessionsService } from '@/modules/providers/services/sessions.service.js';
 import type { IProviderFork } from '@/shared/interfaces.js';
@@ -13,6 +13,7 @@ const SOURCE_ID = 'fork-source';
 
 type ForkCall = {
   providerSessionId: string;
+  projectPath: string;
   jsonlPath: string;
   upToAnchorId?: string;
   title?: string;
@@ -169,5 +170,20 @@ test('forking a session that does not exist is a 404', async () => {
       () => sessionsService.forkSessionById('no-such-session'),
       (error: Error & { code?: string }) => error.code === 'SESSION_NOT_FOUND',
     );
+  });
+});
+
+test('a fork shares the worktree its source runs in', async () => {
+  await withForkableClaude(async ({ calls, directory }) => {
+    seedSource(directory);
+    const worktreePath = path.join(directory, 'worktree');
+    getConnection().prepare('UPDATE sessions SET worktree_path = ? WHERE session_id = ?').run(worktreePath, SOURCE_ID);
+
+    const result = await sessionsService.forkSessionById(SOURCE_ID);
+
+    assert.equal(calls[0].projectPath, worktreePath, 'the provider looks for the transcript where the source ran');
+    const forked = sessionsDb.getSessionById(result.sessionId);
+    assert.equal(forked?.project_path, sessionsDb.getSessionById(SOURCE_ID)?.project_path);
+    assert.equal(forked?.worktree_path, worktreePath);
   });
 });

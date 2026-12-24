@@ -152,12 +152,35 @@ CREATE TABLE IF NOT EXISTS sessions (
     -- Place in the project's manual order, lowest first. NULL in every row of
     -- a project nobody has reordered, and in sessions created since.
     sort_position INTEGER,
+    -- The git worktree this session runs in, NULL when it runs in the project
+    -- folder itself. \`project_path\` stays the project it is listed under.
+    worktree_path TEXT,
     isArchived BOOLEAN DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (session_id),
     FOREIGN KEY (project_path) REFERENCES projects(project_path)
     ON DELETE SET NULL
+    ON UPDATE CASCADE
+);
+`;
+
+/**
+ * Database initialization and migrations create the record of session worktrees.
+ *
+ * Rows outlive their worktree and its sessions, so that a transcript indexed
+ * later is still filed under the project. They go with the project.
+ */
+export const SESSION_WORKTREES_TABLE_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS session_worktrees (
+    worktree_path TEXT PRIMARY KEY NOT NULL,
+    project_path TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    base_branch TEXT NOT NULL,
+    base_commit TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (project_path) REFERENCES projects(project_path)
+    ON DELETE CASCADE
     ON UPDATE CASCADE
 );
 `;

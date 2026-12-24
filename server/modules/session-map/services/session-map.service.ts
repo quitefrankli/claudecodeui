@@ -19,6 +19,7 @@ type SessionMapSource = {
   projectId: string | null;
   projectName: string;
   projectPath: string;
+  worktreePath: string | null;
   createdAt: string | null;
   lastActivity: string | null;
   forkedFrom: string | null;
@@ -107,7 +108,9 @@ export function createSessionMapService(dependencies: SessionMapDependencies) {
         // title still places the session, and the entry stops it being retried
         // until the file changes.
       }
-      const features = extractSessionFeatures({ title: session.title, projectPath: session.projectPath, messages });
+      const features = extractSessionFeatures({
+        title: session.title, projectPath: session.projectPath, worktreePath: session.worktreePath, messages,
+      });
       dependencies.index.saveFeatures({
         sessionId: session.id,
         fingerprint: current,
@@ -181,7 +184,7 @@ export function createSessionMapService(dependencies: SessionMapDependencies) {
       const content = readContentLinks(sessions, [...entries.values()]);
 
       return {
-        nodes: sessions.map(({ projectPath: _path, transcriptPath: _transcript, ...session }) => ({
+        nodes: sessions.map(({ projectPath: _path, worktreePath: _worktree, transcriptPath: _transcript, ...session }) => ({
           ...session,
           messageCount: entries.get(session.id)?.messageCount ?? 0,
           isAwaitingAnswer: dependencies.isAwaitingAnswer(session.id),

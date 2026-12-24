@@ -1190,3 +1190,33 @@ test('a socket that sent two inits releases each session when that PTY exits or 
     recorder.ptys.forEach((fakePty) => fakePty.emitExit());
   }
 });
+
+test('the shell of a session with a worktree starts in that worktree', () => {
+  const pty = createFakePty();
+  const worktreePath = os.tmpdir();
+  const directories: Array<string | undefined> = [];
+  const socket = createFakeSocket();
+  handleShellConnection(socket as never, {
+    resolveProviderSessionId: () => null,
+    resolveSessionWorktree: (sessionId) => (sessionId.startsWith('worktree-') ? worktreePath : null),
+    spawnPty: ((_shell: string, _args: string[], options: { cwd?: string }) => {
+      directories.push(options.cwd);
+      return pty;
+    }) as never,
+  });
+
+  for (const sessionId of [`worktree-${Date.now()}`, `plain-${Date.now()}`]) {
+    socket.emit('message', JSON.stringify({
+      type: 'init',
+      projectPath: process.cwd(),
+      sessionId,
+      hasSession: false,
+      provider: 'plain-shell',
+      isPlainShell: true,
+      initialCommand: 'test-command',
+    }));
+  }
+
+  assert.deepEqual(directories, [worktreePath, process.cwd()]);
+  pty.emitExit();
+});

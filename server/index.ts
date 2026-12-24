@@ -129,6 +129,7 @@ const webSocketServer = createWebSocketServer(server, {
         runtime: providerRuntimeService,
     },
     shell: {
+        resolveSessionWorktree: (sessionId) => sessionsDb.getSessionById(sessionId)?.worktree_path ?? null,
         resolveProviderSessionId: (sessionId, provider) => {
             const dbSession = sessionsDb.getSessionById(sessionId);
             if (dbSession) {

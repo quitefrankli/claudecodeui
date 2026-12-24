@@ -1,5 +1,6 @@
 import { getConnection } from '@/modules/database/connection.js';
 import { projectsDb } from '@/modules/database/repositories/projects.db.js';
+import { sessionWorktreesDb } from '@/modules/database/repositories/session-worktrees.db.js';
 import { normalizeProjectPath } from '@/shared/index.js';
 import type { ClearedContextSegment, SessionForkAncestor } from '@/shared/index.js';
 
@@ -22,6 +23,8 @@ type SessionRow = {
   forked_from_session_id: string | null;
   /** Place in the project's manual order; NULL when it has none. */
   sort_position: number | null;
+  /** The git worktree it runs in; NULL when that is the project folder. See `getSessionWorkingDirectory`. */
+  worktree_path: string | null;
   isArchived: number;
   created_at: string;
   updated_at: string;
@@ -45,7 +48,7 @@ function preservePinsOnReplacement(sourceId: string, targetId: string, replace: 
 }
 
 const SESSION_ROW_COLUMNS =
-  'session_id, provider, provider_session_id, project_path, jsonl_path, custom_name, name_is_provisional, model, effort, permission_mode, forked_from_session_id, sort_position, isArchived, created_at, updated_at';
+  'session_id, provider, provider_session_id, project_path, jsonl_path, custom_name, name_is_provisional, model, effort, permission_mode, forked_from_session_id, sort_position, worktree_path, isArchived, created_at, updated_at';
 
 const RECENT_FIRST_ORDER = 'datetime(COALESCE(updated_at, created_at)) DESC, session_id DESC';
 // Sessions created since the project was last reordered come first, newest at
@@ -103,6 +106,9 @@ export const sessionsDb = {
    * transcript shows up on disk, instead of producing a duplicate row. An
    * app-created row keeps its existing name; synchronizer names only update
    * rows that were themselves created by indexing provider storage.
+   *
+   * `projectPath` is the folder the transcript names. When that is a session's
+   * worktree, the row is listed under the project the worktree belongs to.
    */
   createSession(
     providerSessionId: string,
@@ -116,10 +122,27 @@ export const sessionsDb = {
     const db = getConnection();
     const createdAtValue = normalizeTimestamp(createdAt);
     const updatedAtValue = normalizeTimestamp(updatedAt);
-    const normalizedProjectPath = normalizeProjectPathForProvider(provider, projectPath);
+    const known = db
+      .prepare(
+        `SELECT project_path, worktree_path FROM sessions
+         WHERE (provider_session_id = ? AND provider = ?) OR session_id = ?
+         ORDER BY provider_session_id = ? DESC
+         LIMIT 1`
+      )
+      .get(providerSessionId, provider, providerSessionId, providerSessionId) as
+        Pick<SessionRow, 'project_path' | 'worktree_path'> | undefined;
 
-    // First, ensure the project path is recorded in the projects table,
-    // since it's a foreign key in the sessions table.
+    // A session that has a worktree keeps it and its project, whatever folder
+    // its transcript names.
+    const transcriptFolder = normalizeProjectPathForProvider(provider, projectPath);
+    const worktree = known?.worktree_path && known.project_path
+      ? { project_path: known.project_path, worktree_path: known.worktree_path }
+      : sessionWorktreesDb.getByPath(transcriptFolder);
+    const normalizedProjectPath = worktree?.project_path ?? transcriptFolder;
+    const worktreePath = worktree?.worktree_path ?? null;
+
+    // Ensure the project path is recorded in the projects table, since it's a
+    // foreign key in the sessions table.
     projectsDb.createProjectPath(normalizedProjectPath);
 
     const existing = db
@@ -136,6 +159,7 @@ export const sessionsDb = {
            provider = ?,
            updated_at = COALESCE(?, CURRENT_TIMESTAMP),
            project_path = ?,
+           worktree_path = ?,
            jsonl_path = ?,
            isArchived = CASE WHEN ? IS NULL OR julianday(?) > julianday(updated_at) THEN 0 ELSE isArchived END,
            custom_name = CASE
@@ -147,6 +171,7 @@ export const sessionsDb = {
         provider,
         updatedAtValue,
         normalizedProjectPath,
+        worktreePath,
         jsonlPath ?? null,
         updatedAtValue,
         updatedAtValue,
@@ -161,13 +186,14 @@ export const sessionsDb = {
     // keyed by the provider-native id for both columns. The ON CONFLICT path
     // covers legacy rows that predate the provider_session_id mapping.
     db.prepare(
-      `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, project_path, jsonl_path, isArchived, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 0, COALESCE(?, CURRENT_TIMESTAMP), COALESCE(?, CURRENT_TIMESTAMP))
+      `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, project_path, worktree_path, jsonl_path, isArchived, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, COALESCE(?, CURRENT_TIMESTAMP), COALESCE(?, CURRENT_TIMESTAMP))
        ON CONFLICT(session_id) DO UPDATE SET
          provider = excluded.provider,
          provider_session_id = excluded.provider_session_id,
          updated_at = excluded.updated_at,
          project_path = excluded.project_path,
+         worktree_path = excluded.worktree_path,
          jsonl_path = excluded.jsonl_path,
          isArchived = CASE WHEN ? IS NULL OR julianday(excluded.updated_at) > julianday(sessions.updated_at) THEN 0 ELSE sessions.isArchived END,
          custom_name = CASE
@@ -181,6 +207,7 @@ export const sessionsDb = {
       providerSessionId,
       customName ?? null,
       normalizedProjectPath,
+      worktreePath,
       jsonlPath ?? null,
       createdAtValue,
       updatedAtValue,
@@ -199,6 +226,7 @@ export const sessionsDb = {
    * `assignProviderSessionId` records the mapping. `customName` is derived
    * from the first visible CloudCLI message by the sessions service, which
    * passes `nameIsProvisional` so the provider's own title may replace it.
+   * `worktreePath` is set when the session runs in a worktree of the project.
    */
   createAppSession(
     sessionId: string,
@@ -206,6 +234,7 @@ export const sessionsDb = {
     projectPath: string,
     customName?: string,
     nameIsProvisional = false,
+    worktreePath: string | null = null,
   ): string {
     const db = getConnection();
     const normalizedProjectPath = normalizeProjectPathForProvider(provider, projectPath);
@@ -213,9 +242,9 @@ export const sessionsDb = {
     projectsDb.createProjectPath(normalizedProjectPath);
 
     db.prepare(
-      `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, name_is_provisional, project_path, jsonl_path, isArchived, created_at, updated_at)
-       VALUES (?, ?, NULL, ?, ?, ?, NULL, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
-    ).run(sessionId, provider, customName ?? null, nameIsProvisional ? 1 : 0, normalizedProjectPath);
+      `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, name_is_provisional, project_path, worktree_path, jsonl_path, isArchived, created_at, updated_at)
+       VALUES (?, ?, NULL, ?, ?, ?, ?, NULL, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+    ).run(sessionId, provider, customName ?? null, nameIsProvisional ? 1 : 0, normalizedProjectPath, worktreePath && normalizeProjectPath(worktreePath));
 
     return sessionId;
   },
@@ -232,6 +261,8 @@ export const sessionsDb = {
     sessionId: string;
     provider: string;
     projectPath: string;
+    /** The worktree the source runs in, which the fork shares. */
+    worktreePath?: string | null;
     customName: string | null;
     providerSessionId: string;
     jsonlPath: string;
@@ -252,14 +283,15 @@ export const sessionsDb = {
       db.prepare('DELETE FROM sessions WHERE session_id = ? AND session_id <> ?')
         .run(input.providerSessionId, input.sessionId);
       db.prepare(
-        `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, project_path, jsonl_path, model, effort, permission_mode, forked_from_session_id, isArchived, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
+        `INSERT INTO sessions (session_id, provider, provider_session_id, custom_name, project_path, worktree_path, jsonl_path, model, effort, permission_mode, forked_from_session_id, isArchived, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`
       ).run(
         input.sessionId,
         input.provider,
         input.providerSessionId,
         input.customName,
         normalizedProjectPath,
+        input.worktreePath ?? null,
         input.jsonlPath,
         input.model,
         input.effort,
@@ -702,25 +734,28 @@ export const sessionsDb = {
    * later. That eventually self-heals, but on slow networks the user can still
    * briefly see two sidebar sessions for the same conversation.
    *
+   * `workingDirectory` is where the provider session ran: the row's worktree
+   * when it has one, its project otherwise.
+   *
    * This helper lets the synchronizer claim the pending app row first, so the
    * provider id is attached before any watcher-created row exists. The result
    * is simpler than frontend dedupe and keeps the race resolved at the source.
    */
-  findLatestPendingAppSession(provider: string, projectPath: string): SessionRow | null {
+  findLatestPendingAppSession(provider: string, workingDirectory: string): SessionRow | null {
     const db = getConnection();
-    const normalizedProjectPath = normalizeProjectPathForProvider(provider, projectPath);
+    const normalizedDirectory = normalizeProjectPathForProvider(provider, workingDirectory);
     const row = db
       .prepare(
         `SELECT ${SESSION_ROW_COLUMNS}
          FROM sessions
          WHERE provider = ?
-           AND project_path = ?
+           AND COALESCE(worktree_path, project_path) = ?
            AND provider_session_id IS NULL
            AND isArchived = 0
          ORDER BY datetime(COALESCE(updated_at, created_at)) DESC, session_id DESC
          LIMIT 1`
       )
-      .get(provider, normalizedProjectPath) as SessionRow | undefined;
+      .get(provider, normalizedDirectory) as SessionRow | undefined;
 
     return normalizeSessionRow(row) ?? null;
   },

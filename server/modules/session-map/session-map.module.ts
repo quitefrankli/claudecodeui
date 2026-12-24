@@ -22,6 +22,7 @@ const sessionMapService = createSessionMapService({
         projectId: conversation.projectId,
         projectName: conversation.projectDisplayName,
         projectPath: row.project_path ?? '',
+        worktreePath: row.worktree_path,
         createdAt: row.created_at,
         lastActivity: conversation.lastActivity,
         forkedFrom: row.forked_from_session_id,

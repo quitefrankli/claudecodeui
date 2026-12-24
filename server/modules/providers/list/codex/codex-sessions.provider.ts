@@ -21,6 +21,7 @@ import {
   AppError,
   createNormalizedMessage,
   generateMessageId,
+  getSessionWorkingDirectory,
   readObjectRecord,
   sliceTailPage,
   truncateSubagentActivity,
@@ -2009,7 +2010,7 @@ export class CodexSessionsProvider implements IProviderSessions {
     const fork = await codexAppServer.forkThread({
       threadId: supersededThreadId,
       lastTurnId: keepThroughId,
-      cwd: session.project_path ?? '',
+      cwd: getSessionWorkingDirectory(session) ?? '',
     });
 
     sessionsDb.markProviderSessionSuperseded({

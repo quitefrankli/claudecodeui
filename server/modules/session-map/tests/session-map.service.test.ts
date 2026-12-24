@@ -21,7 +21,7 @@ function createHarness(overrides: Partial<Dependencies> = {}) {
   const entries = new Map<string, SessionMapIndexEntry>();
   const state = { now: 1_000 * MINUTE, stamps: { a: '1', b: '1' } as Record<string, string>, reads: [] as string[], embeds: 0 };
   const source = (id: string, forkedFrom: string | null) => ({
-    id, title: `Session ${id}`, provider: 'claude' as const, projectId: 'p', projectName: 'App', projectPath: '/work/app',
+    id, title: `Session ${id}`, provider: 'claude' as const, projectId: 'p', projectName: 'App', projectPath: '/work/app', worktreePath: null,
     createdAt: null, lastActivity: '2026-01-01T00:00:00Z', forkedFrom, transcriptPath: `/transcripts/${id}`,
   });
   const service = createSessionMapService({
@@ -82,7 +82,7 @@ test('a session stopped on a question says so', async () => {
 
 test('local paths of projects and transcripts stay on the server', async () => {
   const [node] = (await createHarness().service.getMap()).nodes;
-  assert.ok(!('projectPath' in node) && !('transcriptPath' in node));
+  assert.ok(!('projectPath' in node) && !('worktreePath' in node) && !('transcriptPath' in node));
 });
 
 test('only a changed transcript is read again, and not more than every five minutes', async () => {

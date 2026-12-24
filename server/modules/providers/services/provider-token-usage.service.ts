@@ -7,7 +7,7 @@ import Database from 'better-sqlite3';
 
 import { sessionsDb } from '@/modules/database/index.js';
 import type { AnyRecord } from '@/shared/types.js';
-import { AppError, getOpenCodeDatabasePath } from '@/shared/utils.js';
+import { AppError, getOpenCodeDatabasePath, getSessionWorkingDirectory } from '@/shared/utils.js';
 
 type SessionRow = NonNullable<ReturnType<typeof sessionsDb.getSessionById>>;
 
@@ -499,14 +499,15 @@ export function createProviderTokenUsageService(
 
       let sessionFilePath = session.jsonl_path;
       if (!sessionFilePath) {
-        if (!session.project_path) {
+        const workingDirectory = getSessionWorkingDirectory(session);
+        if (!workingDirectory) {
           throw new AppError(`Session file for "${sessionId}" was not found.`, {
             code: 'SESSION_FILE_NOT_FOUND',
             statusCode: 404,
           });
         }
 
-        const encodedProjectPath = session.project_path.replace(/[^a-zA-Z0-9-]/g, '-');
+        const encodedProjectPath = workingDirectory.replace(/[^a-zA-Z0-9-]/g, '-');
         const projectDirectory = path.join(
           dependencies.getHomeDirectory(),
           '.claude',

@@ -38,6 +38,7 @@ import type {
 } from '@/shared/types.js';
 import {
   createNormalizedMessage,
+  getSessionWorkingDirectory,
   parseIncomingJsonObject,
   SIDE_QUESTION_ID_PATTERN,
   TurnNotSentError,
@@ -248,8 +249,10 @@ function buildRuntimeOptions(
     images: uniqueAttachments.filter(isImageAttachmentDescriptor),
     files: uniqueAttachments.filter((descriptor) => !isImageAttachmentDescriptor(descriptor)),
     sessionId,
-    cwd: clientOptions.cwd ?? session.project_path ?? undefined,
-    projectPath: session.project_path ?? clientOptions.projectPath,
+    // A session with a worktree runs nowhere else: a tab that still names the
+    // project folder must not put its agent back among the others.
+    cwd: session.worktree_path ?? clientOptions.cwd ?? session.project_path ?? undefined,
+    projectPath: getSessionWorkingDirectory(session) ?? clientOptions.projectPath,
   };
 }
 
@@ -627,7 +630,7 @@ function handleChatSideQuestion(
         sessionId,
         provider,
         providerSessionId: session.provider_session_id,
-        projectPath: session.project_path,
+        projectPath: getSessionWorkingDirectory(session),
         sideQuestionId,
         question,
         model,

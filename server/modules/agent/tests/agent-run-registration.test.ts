@@ -346,3 +346,18 @@ test('a non-streaming run answers with the assistant\'s replies, its token usage
     });
   });
 });
+
+test('a continued session with its own worktree runs there, though the caller names the project', async () => {
+  await withIsolatedDatabase(async () => {
+    const worktreePath = '/home/test/project-worktrees/session-a';
+    sessionsDb.createAppSession('app-isolated', 'claude', '/home/test/project', 'Isolated', false, worktreePath);
+    const directories: unknown[] = [];
+    const queryClaude: RunFunction = async (_message, options) => {
+      directories.push((options as { cwd?: string }).cwd);
+    };
+    await withAgentServer(createDependencies(queryClaude), async (baseUrl) => {
+      await post(baseUrl, { projectPath: '/home/test/project', message: 'More', sessionId: 'app-isolated', stream: false });
+      assert.deepEqual(directories, [worktreePath]);
+    });
+  });
+});
