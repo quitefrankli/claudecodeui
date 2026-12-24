@@ -1,4 +1,4 @@
-import type { SessionMapGraphNode, SessionMapLink, SessionMapProjectLink, SessionMapPulls } from '@/shared/types';
+import type { SessionMapGraphNode, SessionMapLink, SessionMapProjectLink, SessionMapPulls, SessionMapRegion } from '@/shared/types';
 
 type Point = { x: number; y: number };
 type Force = ((alpha: number) => void) & { initialize: (nodes: SessionMapGraphNode[]) => void };
@@ -225,6 +225,31 @@ export function getHull(points: Point[]): Point[] {
   return [...half(sorted), ...half(sorted.reverse())];
 }
 
+/** Used by the map graph: the project whose region, `padding` wider than its outline, or name is at a point; the topmost one if they overlap. */
+export function findProjectAt(regions: SessionMapRegion[], { x, y }: Point, padding: number): string | null {
+  const isAt = ({ hull, label }: SessionMapRegion) => {
+    if (x >= label.left && x <= label.right && y >= label.top && y <= label.bottom) {
+      return true;
+    }
+    let isInside = false;
+    for (let index = 0; index < hull.length; index += 1) {
+      const from = hull[index];
+      const to = hull[(index + 1) % hull.length];
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const along = Math.min(1, Math.max(0, ((x - from.x) * dx + (y - from.y) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(x - from.x - along * dx, y - from.y - along * dy) <= padding) {
+        return true;
+      }
+      if ((from.y > y) !== (to.y > y) && x < from.x + ((y - from.y) / dy) * dx) {
+        isInside = !isInside;
+      }
+    }
+    return isInside;
+  };
+  return regions.filter(isAt).at(-1)?.projectKey ?? null;
+}
+
 /** Used by the map graph: where this browser last left every session. */
 export function readPositions(): Record<string, [number, number]> {
   try {
@@ -236,7 +261,7 @@ export function readPositions(): Record<string, [number, number]> {
   }
 }
 
-/** Used by the map graph after the layout settles or a node is dragged. */
+/** Used by the map graph after the layout settles or a session or project is dragged. */
 export function writePositions(positions: Record<string, [number, number]>): void {
   try {
     localStorage.setItem(POSITIONS_KEY, JSON.stringify(positions));

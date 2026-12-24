@@ -10,6 +10,7 @@ import { getFontStep, layoutCircleLabel, type CircleLabel } from '@/modules/sess
 import {
   createCollideForce,
   createProjectForce,
+  findProjectAt,
   getHull,
   getLinkStrength,
   readPositions,
@@ -23,6 +24,7 @@ import type {
   SessionMapLink,
   SessionMapProjectLink,
   SessionMapPulls,
+  SessionMapRegion,
   SessionMapSession,
   SessionMapStatus,
   SessionMapSubagent,
@@ -41,6 +43,8 @@ type Hovered = { x: number; y: number } & (
 type SessionMapGraphProps = {
   /** The sessions that pass the filters. */
   sessions: SessionMapSession[];
+  /** Those and the hidden ones, whose remembered places follow when their project is dragged. */
+  allSessions: SessionMapSession[];
   links: SessionMapLink[];
   /** How related projects are, which decides which ones lie side by side. */
   projectLinks: SessionMapProjectLink[];
@@ -86,6 +90,9 @@ const DARK_TEXT = '#1e293b';
 const AGE_LEGEND_COLOR = '#2563eb';
 const MAX_FIT_SCALE = 2.4;
 const MAX_TITLE_LENGTH = 32;
+/** On a touch screen a project moves after a hold, so that swiping over one still moves the map. */
+const HOLD_MS = 250;
+const HOLD_TOLERANCE_PX = 8;
 
 /**
  * Projects are placed by how related they are, so a link between two of them
@@ -131,6 +138,7 @@ function drawText(context: CanvasRenderingContext2D, text: string, x: number, y:
 /** Rendered by SessionMap: the interactive canvas, which owns layout, positions, hovering and zooming. */
 export function SessionMapGraph({
   sessions,
+  allSessions,
   links,
   projectLinks,
   projectColors,
@@ -169,6 +177,10 @@ export function SessionMapGraph({
   positionsRef.current ??= readPositions();
   // The view shows the whole map until the user pans or zooms; the fit and rearrange buttons bring that back.
   const isFollowingRef = useRef(true);
+  const regionsRef = useRef<SessionMapRegion[]>([]);
+  // The project being dragged: it is outlined, and the canvas keeps redrawing although nothing is simulated.
+  const [draggedProjectKey, setDraggedProjectKey] = useState<string | null>(null);
+  const projectDragRef = useRef<{ stop: () => void } | null>(null);
   const isReady = size.width > 0 && size.height > 0;
 
   const sessionsById = useMemo(() => new Map(sessions.map((session) => [session.id, session])), [sessions]);
@@ -332,6 +344,141 @@ export function SessionMapGraph({
     }
   };
 
+  /** The project to drag from this place on the screen; none on a bubble, which is dragged by itself. */
+  const getProjectAt = (event: { clientX: number; clientY: number }): string | null => {
+    const graph = graphRef.current;
+    const bounds = containerRef.current?.getBoundingClientRect();
+    if (!graph || !bounds) {
+      return null;
+    }
+    const point = graph.screen2GraphCoords(event.clientX - bounds.left, event.clientY - bounds.top);
+    const scale = graph.zoom();
+    const isOnNode = graphData.nodes.some((node) => {
+      const badge = getBadge(node, scale);
+      return Math.hypot(point.x - node.x!, point.y - node.y!) <= Math.max(node.radius, 9 / scale)
+        || Math.hypot(point.x - badge.x, point.y - badge.y) <= badge.radius;
+    });
+    return isOnNode ? null : findProjectAt(regionsRef.current, point, REGION_PADDING);
+  };
+
+  const moveProject = (projectKey: string, dx: number, dy: number) => {
+    for (const node of nodeCacheRef.current.values()) {
+      if (node.projectKey !== projectKey || node.x === undefined || node.y === undefined) {
+        continue;
+      }
+      node.x += dx;
+      node.y += dy;
+      if (node.kind === 'session') {
+        node.fx = node.x;
+        node.fy = node.y;
+      }
+    }
+  };
+
+  const rememberMovedProject = (projectKey: string, dx: number, dy: number) => {
+    const positions = positionsRef.current!;
+    for (const session of allSessions) {
+      const position = positions[session.id];
+      if (position && getProjectKey(session) === projectKey) {
+        positions[session.id] = [Math.round(position[0] + dx), Math.round(position[1] + dy)];
+      }
+    }
+    // An unfolded project returns to its remembered places, so those stay as they were, only moved.
+    for (const node of graphData.nodes) {
+      if (node.projectKey === projectKey && (!positions[node.id] || !openProjectKeys.has(projectKey))) {
+        pin(node, true);
+      }
+    }
+    writePositions(positions);
+  };
+
+  const startProjectDrag = (projectKey: string, pressed: { pointerId: number; clientX: number; clientY: number }) => {
+    const graph = graphRef.current!;
+    const start = graph.screen2GraphCoords(pressed.clientX, pressed.clientY);
+    let moved = { x: 0, y: 0 };
+    const move = (event: globalThis.PointerEvent) => {
+      if (event.pointerId !== pressed.pointerId) {
+        return;
+      }
+      const isFirst = moved.x === 0 && moved.y === 0;
+      if (isFirst && Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) < 4) {
+        return;
+      }
+      isFollowingRef.current = false;
+      const point = graph.screen2GraphCoords(event.clientX, event.clientY);
+      const next = { x: point.x - start.x, y: point.y - start.y };
+      moveProject(projectKey, next.x - moved.x, next.y - moved.y);
+      moved = next;
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      projectDragRef.current = null;
+      setDraggedProjectKey(null);
+      if (moved.x !== 0 || moved.y !== 0) {
+        rememberMovedProject(projectKey, moved.x, moved.y);
+      }
+    };
+    const end = (event: globalThis.PointerEvent) => {
+      if (event.pointerId === pressed.pointerId) {
+        stop();
+      }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    projectDragRef.current = { stop };
+    setHovered(null);
+    setDraggedProjectKey(projectKey);
+  };
+
+  const holdProject = (projectKey: string, pressed: { pointerId: number; clientX: number; clientY: number }) => {
+    const cancel = () => {
+      clearTimeout(timer);
+      window.removeEventListener('pointermove', checkMoved);
+      window.removeEventListener('pointerup', cancel);
+      window.removeEventListener('pointercancel', cancel);
+      projectDragRef.current = null;
+    };
+    const checkMoved = (event: globalThis.PointerEvent) => {
+      if (Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) > HOLD_TOLERANCE_PX) {
+        cancel();
+      }
+    };
+    const timer = setTimeout(() => {
+      cancel();
+      startProjectDrag(projectKey, pressed);
+    }, HOLD_MS);
+    window.addEventListener('pointermove', checkMoved);
+    window.addEventListener('pointerup', cancel);
+    window.addEventListener('pointercancel', cancel);
+    projectDragRef.current = { stop: cancel };
+  };
+
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    pressedAtRef.current = { x: event.clientX, y: event.clientY };
+    if (projectDragRef.current) {
+      // A second finger: the user wants to zoom.
+      projectDragRef.current.stop();
+      return;
+    }
+    if (event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) {
+      return;
+    }
+    const projectKey = getProjectAt(event);
+    if (projectKey === null) {
+      return;
+    }
+    const pressed = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY };
+    if (event.pointerType === 'touch') {
+      holdProject(projectKey, pressed);
+    } else {
+      startProjectDrag(projectKey, pressed);
+    }
+  };
+  useEffect(() => () => projectDragRef.current?.stop(), []);
+
   const drawRegions = useCallback((context: CanvasRenderingContext2D, scale: number) => {
     const regions = new Map<string, { name: string; color: string; points: Array<{ x: number; y: number }> }>();
     for (const node of graphData.nodes) {
@@ -353,12 +500,21 @@ export function SessionMapGraph({
     }
     context.lineJoin = 'round';
     context.lineCap = 'round';
-    for (const { color, points } of regions.values()) {
+    regionsRef.current = [];
+    for (const [projectKey, { color, points }] of regions) {
+      const hull = getHull(points);
+      regionsRef.current.push({ projectKey, hull, label: { left: 0, right: 0, top: 0, bottom: 0 } });
       context.beginPath();
-      getHull(points).forEach(({ x, y }, index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
+      hull.forEach(({ x, y }, index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
       context.closePath();
       context.fillStyle = color;
       context.strokeStyle = color;
+      if (projectKey === draggedProjectKey) {
+        context.strokeStyle = palette.activeLine;
+        context.lineWidth = REGION_PADDING * 2 + 4 / scale;
+        context.stroke();
+        context.strokeStyle = color;
+      }
       context.lineWidth = REGION_PADDING * 2;
       context.fill();
       context.stroke();
@@ -367,12 +523,15 @@ export function SessionMapGraph({
     context.textAlign = 'center';
     context.textBaseline = 'bottom';
     context.lineWidth = 3 / scale;
-    for (const { name, points } of regions.values()) {
+    [...regions.values()].forEach(({ name, points }, index) => {
       const xs = points.map(({ x }) => x);
       const top = Math.min(...points.map(({ y }) => y)) - REGION_PADDING - 2 / scale;
-      drawText(context, name, (Math.min(...xs) + Math.max(...xs)) / 2, top, palette.regionLabel, palette.halo);
-    }
-  }, [graphData, sessionsById, palette, projectColors]);
+      const middle = (Math.min(...xs) + Math.max(...xs)) / 2;
+      drawText(context, name, middle, top, palette.regionLabel, palette.halo);
+      const half = context.measureText(name).width / 2 + 4 / scale;
+      regionsRef.current[index].label = { left: middle - half, right: middle + half, top: top - 16 / scale, bottom: top + 2 / scale };
+    });
+  }, [graphData, sessionsById, palette, projectColors, draggedProjectKey]);
 
   /** The title as it fits the bubble at this zoom, or null when it would be too small to read. */
   const getLabel = useCallback((
@@ -540,6 +699,9 @@ export function SessionMapGraph({
     if (event.buttons !== 0 && Math.hypot(event.clientX - x, event.clientY - y) > 6) {
       isFollowingRef.current = false;
     }
+    if (event.buttons === 0) {
+      containerRef.current?.toggleAttribute('data-over-project', getProjectAt(event) !== null);
+    }
   };
 
   const handleNodeClick = (node: SessionMapGraphNode, event: MouseEvent) => {
@@ -588,9 +750,11 @@ export function SessionMapGraph({
       ref={containerRef}
       role="img"
       aria-label={t('sessionMap.canvasLabel', { count: sessions.length })}
-      className="relative h-full min-h-0 w-full overflow-hidden"
+      className="relative h-full min-h-0 w-full touch-none overflow-hidden [&[data-over-project]_canvas]:!cursor-move"
       onPointerMove={handlePointerMove}
-      onPointerDownCapture={(event) => { pressedAtRef.current = { x: event.clientX, y: event.clientY }; }}
+      onPointerDownCapture={handlePointerDown}
+      // The map began to follow this finger before the hold was over; keep the rest of the gesture from it.
+      onTouchMoveCapture={(event) => { if (draggedProjectKey !== null) event.stopPropagation(); }}
       onWheelCapture={() => { isFollowingRef.current = false; }}
       onPointerLeave={() => setHovered(null)}
     >
@@ -602,6 +766,9 @@ export function SessionMapGraph({
           graphData={graphData}
           minZoom={0.1}
           maxZoom={6}
+          // Pressing a project with the mouse drags it instead of the map.
+          enablePanInteraction={(event: MouseEvent) => event.type !== 'mousedown' || projectDragRef.current === null}
+          autoPauseRedraw={draggedProjectKey === null}
           d3AlphaMin={0.005}
           d3AlphaDecay={0.03}
           onEngineTick={() => { if (isFollowingRef.current) fit(0); }}

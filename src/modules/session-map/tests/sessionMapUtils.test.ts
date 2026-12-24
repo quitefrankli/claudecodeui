@@ -4,7 +4,7 @@ import { AGE_STEPS, getAgeFade, getContrast, mixColors } from '@/modules/session
 import { assignProjectColors, buildGraph, filterSessions, getSessionStatus, matchesQuery } from '@/modules/session-map/utils/sessionMapGraph';
 import { getFontStep, layoutCircleLabel } from '@/modules/session-map/utils/sessionMapLabel';
 import {
-  createCollideForce, createProjectForce, getHull, getLinkStrength, placeProjects, readPositions, writePositions,
+  createCollideForce, createProjectForce, findProjectAt, getHull, getLinkStrength, placeProjects, readPositions, writePositions,
 } from '@/modules/session-map/utils/sessionMapLayout';
 import type { SessionMapGraphNode, SessionMapSession } from '@/shared/types';
 
@@ -193,6 +193,18 @@ describe('layout', () => {
     const hull = getHull([...corners, { x: 5, y: 5 }, { x: 5, y: 0 }]);
     expect(hull).toHaveLength(4);
     expect(hull).toEqual(expect.arrayContaining(corners));
+  });
+
+  test('a project is found by its region, the padding around it and its name; the topmost one wins', () => {
+    const square = (projectKey: string, left: number) => ({
+      projectKey,
+      hull: [{ x: left, y: 0 }, { x: left + 100, y: 0 }, { x: left + 100, y: 100 }, { x: left, y: 100 }],
+      label: { left: left + 30, right: left + 70, top: -40, bottom: -25 },
+    });
+    const regions = [square('a', 0), square('b', 90)];
+    const at = (x: number, y: number) => findProjectAt(regions, { x, y }, 10);
+    expect([at(50, 50), at(-8, 50), at(50, -30), at(95, 50)]).toEqual(['a', 'a', 'a', 'b']);
+    expect([at(-12, 50), at(50, -18), at(20, -30)]).toEqual([null, null, null]);
   });
 
   test('positions survive a reload, and damaged storage is ignored', () => {

@@ -151,6 +151,7 @@ export function SessionMap({ selectedSessionId, attentionSessionIds, onOpenSessi
         {data && data.nodes.length > 0 && (
           <SessionMapGraph
             sessions={sessions}
+            allSessions={data.nodes}
             links={data.links}
             projectLinks={data.projectLinks}
             projectColors={projectColors}
