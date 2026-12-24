@@ -998,6 +998,20 @@ function unwrapPastedContent(text: string): string {
 const IMAGE_NOTE_ONLY =
   /^\s*(?:\[Image: (?:source: [^\]\n]+|original \d+x\d+, displayed at \d+x\d+\. Multiply coordinates by [\d.]+ to map to original image\.)\]\s*)+$/;
 
+/** How the CLI opens every summary it writes when it compacts a conversation. */
+const COMPACT_SUMMARY_PREFIX = 'This session is being continued from a previous conversation that ran out of context.';
+
+/**
+ * Whether a user row is the summary a compaction produced. The transcript flags
+ * it `isCompactSummary`; the live stream says only `isSynthetic`, which other
+ * CLI-written rows carry too, so there the opening sentence has to match as
+ * well. A prompt that quotes a summary is not synthetic and stays the user's.
+ */
+function isCompactSummaryRow(raw: AnyRecord, text: string): boolean {
+  return raw.isCompactSummary === true
+    || (raw.isSynthetic === true && text.startsWith(COMPACT_SUMMARY_PREFIX));
+}
+
 function isInternalContent(content: string): boolean {
   return INTERNAL_CONTENT_PREFIXES.some((prefix) => content.startsWith(prefix))
     || IMAGE_NOTE_ONLY.test(content);
@@ -1500,7 +1514,7 @@ export class ClaudeSessionsProvider implements IProviderSessions {
          * text; otherwise it is both filtered by the generic internal-prefix
          * check and visually mislabeled as a user message.
          */
-        if (raw.isCompactSummary === true && text.trim()) {
+        if (isCompactSummaryRow(raw, text) && text.trim()) {
           messages.push(createNormalizedMessage({
             id: baseId,
             sessionId,

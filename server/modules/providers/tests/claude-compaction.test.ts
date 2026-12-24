@@ -99,3 +99,23 @@ test('the summary keeps its flag, so the client can fold it into the row', () =>
   assert.equal(row.role, 'assistant');
   assert.equal(row.isCompactSummary, true);
 });
+
+test('the live summary, flagged only as synthetic, is no user message either', () => {
+  const content = 'This session is being continued from a previous conversation that ran out of context. '
+    + 'The summary below covers the earlier portion of the conversation.';
+  const live = { type: 'user', isReplay: false, message: { role: 'user', content } };
+
+  const [row] = provider.normalizeMessage({ ...live, isSynthetic: true }, SESSION_ID);
+  assert.equal(row.role, 'assistant');
+  assert.equal(row.isCompactSummary, true);
+
+  // The same words from the user, and other synthetic rows, stay as they were.
+  const [quoted] = provider.normalizeMessage(live, SESSION_ID);
+  assert.equal(quoted.role, 'user');
+  assert.equal(quoted.isCompactSummary, undefined);
+
+  const [other] = provider.normalizeMessage({
+    ...live, isSynthetic: true, message: { role: 'user', content: 'Something else' },
+  }, SESSION_ID);
+  assert.equal(other.isCompactSummary, undefined);
+});

@@ -107,6 +107,33 @@ function parseTaskNotification(content: string): ParsedTaskNotification | null {
 /** The CLI acknowledges a compaction in the stream with the bare word. */
 const COMPACTION_NOTICE = /^Compacted\.?$/;
 
+/** What one conversion pass knows about the compactions it has met. */
+type CompactionState = { hasCompactionRow: boolean; foldedSummaries: Set<string> };
+
+/**
+ * Whether a row only repeats what a compaction row already shows: a second copy
+ * of a folded summary, or the CLI's one-word acknowledgement. The latter is
+ * dropped only where a real compaction row exists to replace it: against a
+ * server that reports none it is the only trace there is.
+ *
+ * The answer depends on the other rows, so it is asked before the projection
+ * cache, which knows a row only by itself.
+ */
+function repeatsCompaction(msg: NormalizedMessage, state: CompactionState): boolean {
+  if (!state.hasCompactionRow && state.foldedSummaries.size === 0) {
+    return false;
+  }
+
+  const text = (msg.content || '').trim();
+  return (Boolean(text) && state.foldedSummaries.has(text))
+    || (
+      state.hasCompactionRow
+      && msg.kind === 'text'
+      && msg.role === 'assistant'
+      && COMPACTION_NOTICE.test(text)
+    );
+}
+
 /**
  * Draws a compaction as one row, whichever order its parts arrive in.
  *
@@ -122,29 +149,13 @@ function appendCompactionRow(
   msg: NormalizedMessage,
   converted: ChatMessage[],
   sharedMetadata: Partial<ChatMessage>,
-  state: { hasCompactionRow: boolean; foldedSummaries: Set<string> },
+  foldedSummaries: Set<string>,
 ): boolean {
   const content = msg.content || '';
   const text = content.trim();
 
-  // The second copy of a summary already folded into a row above.
-  if (text && state.foldedSummaries.has(text)) {
-    return true;
-  }
-
-  // The acknowledgement, but only where a real compaction row exists to replace
-  // it: against a server that reports none it is the only trace there is.
-  if (
-    state.hasCompactionRow
-    && msg.kind === 'text'
-    && msg.role === 'assistant'
-    && COMPACTION_NOTICE.test(text)
-  ) {
-    return true;
-  }
-
   if (msg.isCompactSummary) {
-    state.foldedSummaries.add(text);
+    foldedSummaries.add(text);
 
     // The unflagged copy is wherever the stream put it, not necessarily the row
     // directly above, so it is searched for — newest first, ordinary rows only.
@@ -370,6 +381,10 @@ export function normalizedToChatMessages(messages: NormalizedMessage[]): ChatMes
       continue;
     }
 
+    if (repeatsCompaction(msg, { hasCompactionRow, foldedSummaries })) {
+      continue;
+    }
+
     const toolResultSource: ToolResultSource = msg.kind === 'tool_use'
       ? msg.toolResult || (msg.toolId ? toolResultMap.get(msg.toolId) : null) || null
       : null;
@@ -413,10 +428,7 @@ export function normalizedToChatMessages(messages: NormalizedMessage[]): ChatMes
       model: msg.model,
     };
 
-    if (appendCompactionRow(msg, converted, sharedMetadata, {
-      hasCompactionRow,
-      foldedSummaries,
-    })) {
+    if (appendCompactionRow(msg, converted, sharedMetadata, foldedSummaries)) {
       continue;
     }
 

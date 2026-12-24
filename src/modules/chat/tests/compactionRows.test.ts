@@ -146,4 +146,16 @@ describe('compaction rows and the projection cache', () => {
     expect(second[0].compactSummary).toBe('The summary body');
     expect(second[0]).not.toBe(firstRow);
   });
+
+  it('drops a second copy of the summary even when an earlier pass drew it', () => {
+    const running = row({ content: 'Compacting conversation…', compact: { phase: 'running' } });
+    const liveCopy = row({ content: 'The summary body', role: 'user' });
+    expect(normalizedToChatMessages([running, liveCopy])).toHaveLength(2);
+
+    const converted = normalizedToChatMessages([running, summary(), liveCopy, boundary()]);
+
+    expect(converted).toHaveLength(1);
+    expect(converted[0].compact?.phase).toBe('done');
+    expect(converted[0].compactSummary).toBe('The summary body');
+  });
 });
