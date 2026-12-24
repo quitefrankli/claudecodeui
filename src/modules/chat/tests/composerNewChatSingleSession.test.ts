@@ -51,6 +51,7 @@ const renderComposer = (initialSession: ProjectSession | null) => {
   const sent: Array<{ type: string; sessionId?: string; content?: string }> = [];
   const established: string[] = [];
   const contexts: SessionEstablishedContext[] = [];
+  const errors: string[] = [];
   const view = renderHook(({ session, trigger = 0 }: { session: ProjectSession | null; trigger?: number }) =>
     useChatComposerState({
       selectedProject: PROJECT,
@@ -72,12 +73,12 @@ const renderComposer = (initialSession: ProjectSession | null) => {
         contexts.push(context);
       },
       scrollToBottom: () => undefined,
-      addMessage: () => undefined,
+      addMessage: (message) => { if (message.type === 'error') errors.push(String(message.content)); },
       setIsUserScrolledUp: () => undefined,
       setPendingPermissionRequests: () => undefined,
     }),
   { initialProps: { session: initialSession, trigger: 0 } as { session: ProjectSession | null; trigger?: number } });
-  return { view, established, contexts, chatSends: () => sent.filter((message) => message.type === 'chat.send') };
+  return { view, established, contexts, errors, chatSends: () => sent.filter((message) => message.type === 'chat.send') };
 };
 
 const renderNewChat = () => renderComposer(null);
@@ -135,13 +136,14 @@ test('submitting again while the new chat\'s session is being created allocates 
 });
 
 test('a failed session creation does not block the retry', async () => {
-  const { view, established, chatSends } = renderNewChat();
+  const { view, established, errors, chatSends } = renderNewChat();
   await act(async () => { view.result.current.setInput('hello'); });
 
   await act(async () => {
     void view.result.current.handleSubmit({ preventDefault: () => undefined } as never);
   });
   await releaseCreates(500);
+  assert.deepEqual(errors, ['Failed to start a new session: boom'], 'the server\'s own reason is shown');
   assert.equal(chatSends().length, 0);
   assert.equal(view.result.current.input, 'hello', 'the text stays for the retry');
 
