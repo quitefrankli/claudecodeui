@@ -825,19 +825,12 @@ router.post(
   }),
 );
 
-/** The model, effort and permission mode a new chat in one project starts with. */
+/** The model, effort and permission mode a new chat starts with, the same in every project. */
 router.get(
   '/:provider/project-selection',
   asyncHandler(async (req: Request, res: Response) => {
     const provider = parseProvider(req.params.provider);
-    const workspacePath = readOptionalQueryString(req.query.workspacePath);
-    if (!workspacePath) {
-      throw new AppError('workspacePath is required.', {
-        code: 'WORKSPACE_PATH_REQUIRED',
-        statusCode: 400,
-      });
-    }
-    res.json(createApiSuccessResponse(providerModelsService.resolveProjectSelection(provider, workspacePath)));
+    res.json(createApiSuccessResponse(await providerModelsService.resolveNewSessionSelection(provider)));
   }),
 );
 

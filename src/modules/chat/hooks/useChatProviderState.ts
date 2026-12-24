@@ -657,7 +657,7 @@ export function useChatProviderState({
     pickedProjectFieldsRef.current = new Map();
   }, [newSessionTrigger, selectedProjectPath, selectedSessionId]);
 
-  // A new chat starts from what the project's latest session ran with.
+  // A new chat starts from the backend's new-session defaults, not from the last pick.
   useEffect(() => {
     if (selectedSessionId || !selectedProjectPath) {
       return;

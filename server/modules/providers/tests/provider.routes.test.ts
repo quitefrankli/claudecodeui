@@ -235,9 +235,8 @@ test('permission mode is persisted per session and seeds the project selection',
     );
     const projectPayload = await projectResponse.json() as { data: { permissionMode: string | null } };
     assert.equal(projectResponse.status, 200);
-    assert.equal(projectPayload.data.permissionMode, 'acceptEdits');
-
-    assert.equal((await fetch(`${baseUrl}/api/providers/codex/project-selection`)).status, 400);
+    // The defaults, not the acceptEdits this project's session was just given.
+    assert.equal(projectPayload.data.permissionMode, 'default');
   });
 });
 

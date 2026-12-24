@@ -47,8 +47,6 @@ const createSessionStore = (
         session.permission_mode = permissionMode;
       }
     },
-    // Stands in for "the project's latest session": the last row inserted.
-    getLatestProjectSelection: () => [...sessions.values()].at(-1) ?? null,
   };
 };
 
@@ -606,25 +604,20 @@ test('setSessionPermissionMode checks the mode against the session row provider'
   assert.equal(service.readSessionPermissionMode('session-1'), null);
 });
 
-test('resolveProjectSelection returns the latest session selection, or nulls', () => {
-  const empty = createTestService({ sessions: createSessionStore() }).service;
-  assert.deepEqual(empty.resolveProjectSelection('claude', '/repo'), {
-    provider: 'claude',
-    model: null,
-    effort: null,
-    permissionMode: null,
+test('a new session starts from the defaults, not from what an earlier session used', async () => {
+  const { service } = createTestService({
+    sessions: createSessionStore({ 'session-1': 'opus' }, { 'session-1': 'high' }),
   });
+  service.setSessionPermissionMode('claude', 'session-1', 'bypassPermissions');
 
-  const sessions = createSessionStore({ 'session-1': 'opus' }, { 'session-1': 'high' });
-  const { service } = createTestService({ sessions });
-  service.setSessionPermissionMode('claude', 'session-1', 'plan');
-
-  assert.deepEqual(service.resolveProjectSelection('claude', '/repo'), {
+  assert.deepEqual(await service.resolveNewSessionSelection('claude'), {
     provider: 'claude',
-    model: 'opus',
-    effort: 'high',
-    permissionMode: 'plan',
+    model: (await service.getProviderModels('claude')).DEFAULT,
+    effort: 'default',
+    permissionMode: 'auto',
   });
+  // Codex has no auto mode.
+  assert.equal((await service.resolveNewSessionSelection('codex')).permissionMode, 'default');
 });
 
 test('resolveSessionModel prefers the recorded session model', async () => {

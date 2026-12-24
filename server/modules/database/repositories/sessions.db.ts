@@ -588,32 +588,6 @@ export const sessionsDb = {
   },
 
   /**
-   * The selection of the provider's most recently active session in a project,
-   * which a new chat in that project starts from.
-   */
-  getLatestProjectSelection(
-    projectPath: string,
-    provider: string,
-  ): Pick<SessionRow, 'model' | 'effort' | 'permission_mode'> | null {
-    const db = getConnection();
-    const row = db
-      .prepare(
-        `SELECT model, effort, permission_mode
-         FROM sessions
-         WHERE project_path = ?
-           AND provider = ?
-           AND isArchived = 0
-           AND (model IS NOT NULL OR permission_mode IS NOT NULL)
-         ORDER BY julianday(COALESCE(updated_at, created_at)) DESC, session_id DESC
-         LIMIT 1`
-      )
-      .get(normalizeProjectPath(projectPath), provider) as
-      Pick<SessionRow, 'model' | 'effort' | 'permission_mode'> | undefined;
-
-    return row ?? null;
-  },
-
-  /**
    * Sets a name somebody chose. It is final: the provider's title no longer
    * replaces it.
    */

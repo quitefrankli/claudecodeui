@@ -24,11 +24,6 @@ type ProviderModelsSessionStore = {
   setSessionModel(sessionId: string, model: string): void;
   setSessionEffort(sessionId: string, effort: string): void;
   setSessionPermissionMode(sessionId: string, permissionMode: string): void;
-  getLatestProjectSelection(projectPath: string, provider: string): {
-    model: string | null;
-    effort: string | null;
-    permission_mode: string | null;
-  } | null;
 };
 
 /** SQLite catalog operations used by the Providers service and its unit fakes. */
@@ -507,20 +502,20 @@ export const createProviderModelsService = (dependencies: ProviderModelsServiceD
   );
 
   /**
-   * What a new chat in a project starts with: the selection of the provider's
-   * most recently active session there. Nulls mean the project has no answer
-   * and the composer keeps its per-provider default.
+   * What every new chat starts with: the provider's default model and effort,
+   * and `auto` permissions where the provider has them. Deliberately not what
+   * the previous session used, so a one-off pick stays in its own session.
    */
-  const resolveProjectSelection = (
+  const resolveNewSessionSelection = async (
     provider: LLMProvider,
-    projectPath: string,
-  ): { provider: LLMProvider; model: string | null; effort: string | null; permissionMode: string | null } => {
-    const row = sessions.getLatestProjectSelection(projectPath, provider);
+  ): Promise<{ provider: LLMProvider; model: string; effort: string; permissionMode: string }> => {
+    const { DEFAULT } = await getProviderModels(provider);
+    const capabilities = providerCapabilitiesService.getProviderCapabilities(provider);
     return {
       provider,
-      model: row?.model?.trim() || null,
-      effort: row?.effort?.trim() || null,
-      permissionMode: row?.permission_mode?.trim() || null,
+      model: DEFAULT,
+      effort: 'default',
+      permissionMode: capabilities.permissionModes.includes('auto') ? 'auto' : capabilities.defaultPermissionMode,
     };
   };
 
@@ -635,7 +630,7 @@ export const createProviderModelsService = (dependencies: ProviderModelsServiceD
     recordSessionSelection,
     readSessionPermissionMode,
     hasSession,
-    resolveProjectSelection,
+    resolveNewSessionSelection,
     resolveSessionModel,
     resolveResumeModel,
   };
